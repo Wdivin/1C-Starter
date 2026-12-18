@@ -1,0 +1,159 @@
+namespace Starter;
+
+public class Login
+{
+    public string Name { get; set; } = "";
+    public string Password { get; set; } = "";
+}
+public class Accounts
+{
+    public Login Enterprise { get; set; } = new();
+    public Login Designer { get; set; } = new();
+    public Login Repository { get; set; } = new();
+}
+public class Base
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string Group { get; set; } = "";
+    public string Folder { get; set; } = "";
+    public string Server { get; set; } = "";
+    public string Catalog { get; set; } = "";
+    public bool Remote { get; set; }
+    public string Version { get; set; } = "8.3";
+    public string Platform { get; set; } = "";
+    public string Bits { get; set; } = "Авто";
+    public string Client { get; set; } = "Авто";
+    public string Options { get; set; } = "";
+    public string Processing { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Config { get; set; } = "";
+    public string Release { get; set; } = "";
+    public string Repository { get; set; } = "";
+    public string? Cipher { get; set; }
+    public bool WindowsAuth { get; set; }
+    public bool Favorite { get; set; }
+    public bool OpenDesigner { get; set; }
+    public DateTime? LastUsed { get; set; }
+    public string BackupDir { get; set; } = "Backups";
+    public string Prefix { get; set; } = "";
+    public string Format { get; set; } = "DT";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Address => Remote ? Server + "\\" + Catalog : Folder;
+    internal string Key => Remote ? "S:" + Address.Trim() : "F:" + Path.TrimEndingDirectorySeparator(Full(Folder));
+    internal void Validate()
+    {
+        if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || (Remote ?
+            string.IsNullOrWhiteSpace(Server) || string.IsNullOrWhiteSpace(Catalog) : string.IsNullOrWhiteSpace(Folder)))
+            throw new InvalidDataException("Укажите наименование и заполните раздел «Подключение».");
+        if (!Regex.IsMatch(Version, @"^8\.(3|5)(\.\d+){0,2}$"))
+            throw new InvalidDataException("Укажите ветку 8.3, 8.5 или номер релиза, например 8.5.1.1150.");
+        if (!Remote) _ = Full(Folder);
+        Launch.Parse(Options);
+    }
+}
+public class Library
+{
+    public int Schema { get; set; } = 1;
+    public List<Base> Bases { get; set; } = [];
+    public List<string> Groups { get; set; } = [];
+    public bool AutoSave { get; set; } = true;
+    public string Salt { get; set; } = "";
+    public string Check { get; set; } = "";
+    internal void Validate()
+    {
+        if (Schema != 1 || Bases == null || Groups == null || Bases.Select(x=>x.Id).Distinct().Count() != Bases.Count)
+            throw new InvalidDataException("Неверный формат списка или повтор идентификаторов.");
+        foreach (var b in Bases) b.Validate();
+        if (Bases.Any(x => x.Cipher != null) && (Check.Length == 0 || Salt.Length == 0))
+            throw new InvalidDataException("Повреждён заголовок хранилища.");
+    }
+}
+static class Store
+{
+    public static string FileName => Full(@"Data\list.json");
+    public static Library Read(string path)
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
+        if (!doc.RootElement.TryGetProperty("Bases",out _) || !doc.RootElement.TryGetProperty("Schema",out _))
+            throw new InvalidDataException("Выберите сохранение списка стартера.");
+        var list = doc.Deserialize<Library>()!;
+        list.Validate();
+        return list;
+    }
+    public static string Snapshot(string label) => Path.Combine(Snapshots, $"{DateTime.Now:yyyy-MM-dd HH-mm-ss-fff} {label} {Guid.NewGuid().ToString("N")[..5]}.json");
+    public static void Save(Library list, bool force = false, bool historyOnly = false)
+    {
+        list.Validate();
+        string content = JsonSerializer.Serialize(list, Json);
+        if (File.Exists(FileName) && (force || (list.AutoSave && !historyOnly)))
+        {
+            string old = File.ReadAllText(FileName);
+            if (content == old) return;
+            Atomic(Snapshot(force ? "Перед восстановлением" : "Авто"), old);
+        }
+        Atomic(FileName, content);
+        if (Directory.Exists(Snapshots))
+        {
+            try
+            {
+                foreach (var f in Directory.GetFiles(Snapshots, "* Авто *.json").OrderDescending().Skip(50))
+                    if (Regex.IsMatch(Path.GetFileName(f), @"^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d-\d{3} Авто [a-f0-9]{5}\.json$"))
+                        File.Delete(f);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}
+
+sealed class Vault : IDisposable
+{
+    byte[]? key;
+    public bool Locked => key == null;
+    public void Unlock(Library list, string password)
+    {
+        if (password.Length < 1) throw new InvalidOperationException("Введите мастер-пароль.");
+        bool create = list.Check == "";
+        byte[] salt = create ? RandomNumberGenerator.GetBytes(16) : Convert.FromBase64String(list.Salt);
+        byte[] candidate = Rfc2898DeriveBytes.Pbkdf2(password, salt, 600000, HashAlgorithmName.SHA256, 32);
+        try
+        {
+            if (create)
+            {
+                list.Salt = Convert.ToBase64String(salt);
+                list.Check = Encrypt(candidate, Guid.Empty, "Starter");
+            }
+            else if (Decrypt(candidate, Guid.Empty, list.Check) != "Starter") throw new CryptographicException();
+        }
+        catch (CryptographicException)
+        {
+            CryptographicOperations.ZeroMemory(candidate);
+            throw new InvalidDataException("Неверный мастер-пароль или повреждено хранилище.");
+        }
+        Dispose();
+        key = candidate;
+    }
+    static string Encrypt(byte[] secret, Guid id, string text)
+    {
+        byte[] plain = Encoding.UTF8.GetBytes(text);
+        var data = new byte[28+plain.Length];
+        RandomNumberGenerator.Fill(data.AsSpan(0,12));
+        using var aes = new AesGcm(secret,16);
+        aes.Encrypt(data.AsSpan(0,12),plain,data.AsSpan(28),data.AsSpan(12,16),id.ToByteArray());
+        CryptographicOperations.ZeroMemory(plain);
+        return Convert.ToBase64String(data);
+    }
+    static string Decrypt(byte[] secret, Guid id, string text)
+    {
+        var data = Convert.FromBase64String(text);
+        byte[] plain = new byte[data.Length-28];
+        using var aes = new AesGcm(secret,16);
+        aes.Decrypt(data.AsSpan(0,12),data.AsSpan(28),data.AsSpan(12,16),plain,id.ToByteArray());
+        try { return Encoding.UTF8.GetString(plain); }
+        finally { CryptographicOperations.ZeroMemory(plain); }
+    }
+    public Accounts Open(Base b) => b.Cipher == null ? new() : JsonSerializer.Deserialize<Accounts>(Decrypt(key!, b.Id, b.Cipher))!;
+    public void Seal(Base b, Accounts a) => b.Cipher = Encrypt(key!, b.Id, JsonSerializer.Serialize(a));
+    public void Dispose() { if (key != null) CryptographicOperations.ZeroMemory(key); key = null; }
+}

@@ -1,0 +1,1 @@
+namespace Starter; static class GitHubKey { public const string Value = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEa2saxMF8VUhUA+ziR/13ytGx1KdCrlND+IElMgJGtmRf3VFNvmwGEKuIy8DS7I0fKz7AFMzsuaYPy9mC9RRrmg=="; }

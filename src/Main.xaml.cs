@@ -1,0 +1,288 @@
+namespace Starter;
+record Entry(Base? Item,string Group,int Depth,bool Closed=false)
+{
+    public string Name => Item?.Name ?? (Closed?"▸  ":"▾  ")+Group.Split('\\').Last();
+    public string Version => Item?.Version??"";
+    public string Config => Item?.Config??"";
+    public string Release => Item?.Release??"";
+    public string Note => Item?.Description??"";
+    public string Address => Item?.Address??"";
+    public string Hint => Item==null ? Group : string.Join("\n",new[]{Name,"1С "+Version,
+        (Config+" "+Release).Trim(),Address,Note}.Where(s=>s.Length!=0));
+    public string Symbol => Item==null ? "\uE8B7" : Item.Favorite ? "\uE735" : Item.Remote ? "\uE968" : "\uE8CE";
+    public Brush Tint => ColorOf(Item==null || Item.Favorite ? "#CA8A14" : Item.Remote ? "#387A77" : "#4279A8");
+    public Brush Ink => ColorOf(Item?.Favorite==true ? "#B53A23" : "#202124");
+    public FontWeight Weight => Item==null ? FontWeights.SemiBold:FontWeights.Normal;
+    public Thickness Indent => new(Depth*16+3,0,0,0);
+}
+
+public partial class Main : Window
+{
+    Library list;
+    readonly Vault vault=new();
+    readonly HashSet<string> closed=new(StringComparer.OrdinalIgnoreCase);
+    int tab;
+    bool busy;
+    Base? Selected => (Bases.SelectedItem as Entry)?.Item;
+    string Group => (Bases.SelectedItem as Entry)?.Group??"";
+    Base Current => Selected ?? throw new InvalidOperationException("Выберите информационную базу.");
+    public Main(Library library)
+    {
+        list=library;
+        InitializeComponent();
+        InitColumns();
+        Title="Стартер 1С   •   "+Updates.Current.ToString(3);
+        BuildMenus();
+        Search.TextChanged+=(_,_)=>Refresh();
+        Branch.SelectionChanged+=(_,_)=>Refresh();
+        Reset.Click+=(_,_)=>Search.Clear();
+        Exit.Click+=(_,_)=>Close();
+        Bases.SelectionChanged+=(_,_)=>ShowAddress();
+        Bases.MouseDoubleClick+=(_,e)=>{if (AtRow(e)!=null) Run(Open);};
+        Bases.PreviewMouseRightButtonDown+=(_,e)=>{if(AtRow(e) is ListViewItem row) row.IsSelected=true;};
+        PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
+        Closing+=(_,e)=>{ if(busy){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
+        Closed+=(_,_)=>vault.Dispose();
+        Loaded+=(_,_)=>{Refresh(); Bases.Focus(); Guard(()=>Update(false));};
+    }
+    ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;
+    void ShowAddress()
+    {
+        Location.Text=Selected?.Address??Group;
+        Location.ToolTip=Location.Text;
+        Status.Text=Selected is {} b ? $"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
+    }
+    void Refresh(Guid? select=null)
+    {
+        select??=Selected?.Id;
+        var input=list.Bases.AsEnumerable();
+        if (tab==1) input=input.Where(x=>x.Favorite);
+        if (tab==2) input=input.Where(x=>x.LastUsed!=null).OrderByDescending(x=>x.LastUsed);
+        if (Branch.SelectedIndex>0) input=input.Where(x=>x.Version.StartsWith(Branch.SelectedIndex==2 ? "8.5":"8.3"));
+        string term=Search.Text.Trim();
+        var items=input.Where(x=>string.Join(" ",x.Name,x.Group,x.Description,x.Address,x.Config,x.Release,x.Version).Contains(term,StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var rows=new List<Entry>();
+        if(tab==0 && term=="")
+        {
+            var groups=items.Select(x=>x.Group).ToList();
+            if(Branch.SelectedIndex==0) groups.AddRange(list.Groups);
+            void Tree(string path,int depth)
+            {
+                if(depth>64) return;
+                var sub=groups.Where(g=>g.StartsWith(path,StringComparison.OrdinalIgnoreCase) && g.Length>path.Length)
+                    .Select(g=>path+g[path.Length..].Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase).Order();
+                foreach(string g in sub)
+                {
+                    bool hide=closed.Contains(g);
+                    rows.Add(new(null,g,depth,hide));
+                    if(!hide) Tree(g+"\\",depth+1);
+                }
+                foreach(var b in items.Where(x=>string.Equals(x.Group,path.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
+                    rows.Add(new(b,b.Group,depth));
+            }
+            Tree("",0);
+        }
+        else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0)));
+        Bases.ItemsSource=rows;
+        Bases.SelectedItem=rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
+        if(Bases.SelectedItem!=null) Bases.ScrollIntoView(Bases.SelectedItem);
+        Empty.Text=rows.Count>0?"":term!=""?"Совпадений нет":tab==1?"Нет избранных баз":tab==2?"История пуста":"Добавьте базу или выполните поиск на диске";
+        Count.Text=$"Баз: {items.Count} из {list.Bases.Count}";
+        for(int i=0;i<Tabs.Children.Count;i++)
+            ((Button)Tabs.Children[i]).Background=ColorOf(i==tab?"#FFEB91":"#F8F8F8");
+        ShowAddress();
+    }
+    void Commit(Action<Library> change, Guid? select=null,bool history=false)
+    {
+        var copy=Clone(list);
+        change(copy);
+        Store.Save(copy,historyOnly:history);
+        list=copy;
+        Refresh(select);
+    }
+    void Edit(bool add=false)
+    {
+        var b=add ? new Base{Group=Group,Version=Branch.SelectedIndex==2?"8.5":"8.3"}:Clone(Current);
+        var copy=Clone(list);
+        try
+        {
+            if (!Editor.Edit(copy,vault,b)) return;
+            if(add) copy.Bases.Add(b); else copy.Bases[copy.Bases.FindIndex(x=>x.Id==b.Id)]=b;
+            Store.Save(copy);
+            list=copy;
+            if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
+            closed.Clear();
+            Refresh(b.Id);
+        }
+        finally { if(list.Check!=copy.Check) vault.Dispose(); }
+    }
+    void AddGroup()
+    {
+        var t=Input(Group.Length>0?Group+"\\":"");
+        if(Dialog("Новая группа",Stack(Label("Путь группы, например Работа\\Клиенты"),t),()=>{
+            var group=t.Text.Trim().Replace('/','\\').Trim('\\');
+            if(group=="" || group.Contains("\\\\")) throw new InvalidDataException("Укажите название группы.");
+            Commit(x=>x.Groups.Add(group));
+        },"Добавить",420)){tab=0;closed.Clear();Refresh();}
+    }
+    void Remove()
+    {
+        if(Selected is {} b)
+        {
+            if(Ask($"Убрать «{b.Name}» из списка? Данные базы останутся на месте."))
+                Commit(x=>x.Bases.RemoveAll(y=>y.Id==b.Id));
+        }
+        else if(Group!="")
+        {
+            string g=Group;
+            bool Inside(string s)=>s.Equals(g,StringComparison.OrdinalIgnoreCase)||s.StartsWith(g+"\\",StringComparison.OrdinalIgnoreCase);
+            if(list.Bases.Any(x=>Inside(x.Group))) throw new InvalidOperationException("Сначала переместите базы из этой группы.");
+            if(Ask($"Убрать группу «{g}»?")) Commit(x=>x.Groups.RemoveAll(Inside));
+        }
+    }
+    void Star()
+    {
+        var b=Current;
+        Commit(x=>x.Bases.Single(y=>y.Id==b.Id).Favorite=!b.Favorite);
+    }
+    Accounts Credentials(Base b)
+    {
+        if(b.Cipher!=null) Unlock(vault,list);
+        return vault.Open(b);
+    }
+    void Open()
+    {
+        if (Selected!=null) Start(Current.OpenDesigner);
+        else if (Group!="")
+        {
+            string g=Group;
+            if(!closed.Add(g)) closed.Remove(g);
+            Refresh();
+            Bases.SelectedItem=Bases.Items.OfType<Entry>().FirstOrDefault(x=>x.Item==null && x.Group==g);
+        }
+    }
+    void Start(bool designer)
+    {
+        var b=Current;
+        var info=Launch.Build(b,Credentials(b),designer);
+        Process.Start(info)?.Dispose();
+        Commit(x=>x.Bases.Single(y=>y.Id==b.Id).LastUsed=DateTime.Now,b.Id,true);
+        Status.Text="Запущено: "+b.Name+"   •   "+FileVersionInfo.GetVersionInfo(info.FileName).FileVersion;
+    }
+
+    void Shortcut(KeyEventArgs e)
+    {
+        var m=Keyboard.Modifiers;
+        var k=e.Key==Key.System?e.SystemKey:e.Key;
+        if(m==ModifierKeys.Control && k==Key.F){Search.Focus();Search.SelectAll();}
+        else if(m==ModifierKeys.Alt && k==Key.Enter) Edit();
+        else if(m==ModifierKeys.Control && k==Key.Enter) Start(true);
+        else if(m==ModifierKeys.Control && k==Key.D) Star();
+        else if(m==ModifierKeys.Control && k==Key.S) SaveCopy();
+        else if(m==ModifierKeys.Control && k==Key.R) RestoreList();
+        else if(m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.F5) Guard(()=>BackupDialog(false));
+        else if(m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.F7) Guard(()=>BackupDialog(true));
+        else if(k==Key.Escape) {Search.Clear();Bases.Focus();}
+        else if(k==Key.Enter && (Search.IsKeyboardFocusWithin || Bases.IsKeyboardFocusWithin)) Open();
+        else if(k==Key.F5) Refresh();
+        else if(k==Key.Insert) Edit(true);
+        else if(k==Key.Delete && !Search.IsKeyboardFocusWithin) Remove();
+        else if(k==Key.F2) Edit();
+        else return;
+        e.Handled=true;
+    }
+    void BuildMenus()
+    {
+        MenuItem Menu(string title)
+        {
+            var item=new MenuItem{Header=title};
+            Menus.Items.Add(item);
+            return item;
+        }
+        static void Link(ItemsControl parent,string title,Action act,string key="")
+        {
+            var item=new MenuItem{Header=title,InputGestureText=key};
+            item.Click+=(_,_)=>Run(act);
+            parent.Items.Add(item);
+        }
+        var bases=Menu("Базы");
+        var context=new ContextMenu();
+        Bases.ContextMenu=context;
+        foreach (var p in new ItemsControl[]{bases,context})
+        {
+            Link(p,"1С:Предприятие",()=>Start(false),"Enter");
+            Link(p,"Конфигуратор",()=>Start(true),"Ctrl+Enter");
+            p.Items.Add(new Separator());
+            Link(p,"Добавить базу…",()=>Edit(true),"Ins");
+            Link(p,"Создать группу…",AddGroup);
+            Link(p,"В избранное / из избранного",Star,"Ctrl+D");
+            Link(p,"Открыть каталог",()=>Explorer(Current.Remote?throw new InvalidOperationException("Выбрана серверная база."):Full(Current.Folder)));
+            Link(p,"Убрать из списка…",Remove,"Del");
+            p.Items.Add(new Separator());
+            Link(p,"Очистить кеш…",ClearCache);
+            Link(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
+            Link(p,"Восстановить базу…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
+            p.Items.Add(new Separator());
+            Link(p,"Свойства информационной базы…",()=>Edit(),"Alt+Enter");
+        }
+        var files=Menu("Список баз");
+        Link(files,"Настроить колонки…",EditColumns);
+        files.Items.Add(new Separator());
+        Link(files,"Найти базы на диске…",()=>Guard(Scan));
+        Link(files,"Добавить из списка 1С (.v8i)…",ImportFile);
+        files.Items.Add(new Separator());
+        Link(files,"Сохранить копию списка…",SaveCopy,"Ctrl+S");
+        Link(files,"Восстановить список…",RestoreList,"Ctrl+R");
+        Link(files,"Открыть папку сохранений",()=>{Directory.CreateDirectory(Snapshots);Explorer(Snapshots);});
+        var service=Menu("Сервис");
+        Link(service,"Очистить кеш…",ClearCache);
+        Link(service,"Установленные платформы…",()=>Tell(string.Join("\n",Platform.Installed().Select(x=>$"{x.Release}    {x.Bits}    {x.Bin}").DefaultIfEmpty("Нет установленных платформ."))));
+        Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});
+        Link(service,"Проверить обновления…",()=>Guard(()=>Update(true)));
+        Link(service,"Настройки…",Settings);
+
+        void Tool(string icon,string tip,Action action,string color="#366A94")
+        {
+            var btn=Btn(icon,action,tip);
+            btn.FontFamily=new FontFamily("Segoe MDL2 Assets");btn.FontSize=15;btn.Padding=new Thickness(6,5,6,5);
+            btn.Background=btn.BorderBrush=Brushes.Transparent;btn.Foreground=ColorOf(color);
+            Tools.Children.Add(btn);
+        }
+        Tool("\uE710","Добавить базу (Ins)",()=>Edit(true),"#298056");
+        Tool("\uE8F4","Создать группу",AddGroup,"#99680D");
+        Tool("\uE70F","Свойства (Alt+Enter)",()=>Edit());
+        Tool("\uE74D","Убрать из списка (Del)",Remove,"#AA4338");
+        Tool("\uE735","Избранное (Ctrl+D)",Star,"#B97C0A");
+        Tool("\uE721","Найти базы на диске",()=>Guard(Scan));
+        Tool("\uE74E","Сохранить список (Ctrl+S)",SaveCopy);
+        Tool("\uE777","Восстановить список (Ctrl+R)",RestoreList);
+        Tool("\uE713","Настройки",Settings);
+
+        void SideButton(string icon,string text,Action action,string color="#356992")
+        {
+            var b=Btn("",action);
+            var glyph=Label(icon);
+            glyph.FontFamily=new FontFamily("Segoe MDL2 Assets");glyph.Foreground=ColorOf(color);glyph.FontSize=14;
+            b.Content=Row(glyph,Label(text));
+            b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(4,3,4,3);
+            Side.Children.Add(b);
+        }
+        SideButton("\uE768","1С:Предприятие",()=>Start(false),"#237C43");
+        SideButton("\uE90F","Конфигуратор",()=>Start(true),"#BA621D");
+        Side.Children.Add(new Separator{Margin=new Thickness(4,9,4,9)});
+        SideButton("\uE70F","Свойства",()=>Edit());
+        SideButton("\uE75C","Очистить кеш",ClearCache);
+        SideButton("\uE896","Сделать копию",()=>Guard(()=>BackupDialog(false)));
+        SideButton("\uE777","Восстановить",()=>Guard(()=>BackupDialog(true)));
+        foreach(string caption in new[]{"Все базы","Избранное","История"})
+        {
+            int i=Tabs.Children.Count;
+            Tabs.Children.Add(Btn(caption,()=>{tab=i;Refresh();}));
+        }
+    }
+    static void Explorer(string dir)
+    {
+        if(!Directory.Exists(dir)) throw new DirectoryNotFoundException(dir);
+        Process.Start(new ProcessStartInfo("explorer.exe"){ArgumentList={dir}})?.Dispose();
+    }
+}

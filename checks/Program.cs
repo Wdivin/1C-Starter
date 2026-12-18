@@ -1,0 +1,169 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Starter;
+using static Starter.Paths;
+using Library=Starter.Library;
+
+static class Tests
+{
+    static void Assert(bool ok,string what)
+    {
+        if(!ok)throw new Exception(what);
+        Console.WriteLine("OK  "+what);
+    }
+    [STAThread]
+    static void Main(string[] args)
+    {
+        if (args is ["--test85"]) { Test85.Run(); return; }
+        Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
+        Directory.CreateDirectory(Root);
+        if(args is ["--github"])
+        {
+            Assert(Updates.Check(new Version(0,1,2,0)) && File.Exists(Updates.Pending),"GitHub download, signature, version and SHA-256");
+            Console.WriteLine(Updates.Pending);
+            return;
+        }
+        var demo=Full(@"Базы\Рабочая");
+        var other=Full(@"Базы\Новая");
+        Directory.CreateDirectory(demo);
+        Directory.CreateDirectory(other);
+        foreach(var dir in new[]{demo,other}) File.WriteAllText(Path.Combine(dir,"1Cv8.1CD"),"test file content");
+        var source=Full("test.v8i");
+        File.WriteAllText(source,"[Бухгалтерия]\nFolder=/Рабочие/\nConnect=File=\""+demo+"\";\nVersion=8.5\n[Торговля]\nConnect=Srvr=\"test:1541\";Ref=\"test\";\nDefaultVersion=8.3.24.1342\n");
+        var list=new Library{Bases=Import.Read(source).ToList()};
+        Assert(list.Bases.Count==2 && list.Bases[1].Address==@"test:1541\test","import");
+        var added=Import.Missing(list,Import.Scan(Full("Базы"),default,out _));
+        Assert(added.Count==1 && added[0].Folder==other,"scan and deduplication");
+        var b=list.Bases[0];
+        b.Favorite=true;
+        b.Options="/Debug /C \"тест с пробелами\"";
+        b.Config="Бухгалтерия предприятия";b.Release="3.0.170";
+        var a=new Accounts {Designer=new Login{Name="admin",Password="dummy_secret"},Enterprise=new Login{Name="user",Password="xyz"}};
+        using var vault=new Vault();
+        vault.Unlock(list,"sample-password");
+        vault.Seal(b,a);
+        Store.Save(list);
+        Assert(!File.ReadAllText(Store.FileName).Contains("dummy_secret"),"encrypted profile");
+        b.Favorite=false;
+        Store.Save(list);
+        var snapshot=Store.Read(Directory.GetFiles(Snapshots).Single());
+        Assert(snapshot.Bases[0].Favorite,"snapshot preserves favorites");
+        vault.Dispose();
+        try{vault.Unlock(snapshot,"wrong");throw new Exception("password accepted");}catch(InvalidDataException){}
+        vault.Unlock(snapshot,"sample-password");
+        Assert(vault.Open(snapshot.Bases[0]).Designer.Password==a.Designer.Password,"portable vault");
+        var platforms=Platform.Installed();
+        foreach(var item in list.Bases)
+        {
+            if(!platforms.Any(x=>x.Release.ToString().StartsWith(item.Version))) continue;
+            var d=Launch.Build(item,a,true);
+            var e=Launch.Build(item,a,false);
+            Assert(d.FileName.Contains(item.Version) && d.ArgumentList.Contains("admin") && !d.ArgumentList.Contains("xyz") &&
+                e.ArgumentList.Contains("xyz") && e.ArgumentList.Contains(item.Address) && (item.Remote||e.ArgumentList.Contains("тест с пробелами")),item.Version+" dry launch");
+        }
+        Assert(Platform.Choose(new Base{Version="8.3"},[new(new Version(8,3,9,1),"x64",""),new(new Version(8,5,1,1),"x64",""),new(new Version(8,3,10,1),"x64","")]).Release.Build==10,"numeric branch selection");
+        b.Format="ZIP";
+        var file=Backup.Destination(b);
+        Backup.Run(b,a,file,false).GetAwaiter().GetResult();
+        var dest=Full("Restored");Directory.CreateDirectory(dest);
+        Backup.Extract(file,dest);
+        Assert(File.ReadAllText(Path.Combine(dest,"1Cv8.1CD"))=="test file content","zip roundtrip");
+        var cache=Full(b.Id.ToString());
+        Directory.CreateDirectory(cache);
+        File.WriteAllText(Path.Combine(cache,"keep.pfl"),"profile");
+        File.WriteAllText(Path.Combine(cache,"temporary"),"data");
+        Cache.Clear(cache,true);
+        Assert(Directory.GetFiles(cache).Single().EndsWith(".pfl"),"selective cache");
+        Cache.Clear(cache,false);
+        Assert(!Directory.Exists(cache),"full cache");
+        var manifestFile=Path.GetFullPath(@"..\..\..\..\Releases\release.json",AppContext.BaseDirectory);
+        if(File.Exists(manifestFile))
+        {
+            var manifest=File.ReadAllText(manifestFile);
+            var release=Updates.Verify(manifest);
+            try {Updates.Verify(manifest.Replace(release.Hash,"tampered"));throw new Exception("tampering accepted");}
+            catch(InvalidDataException){}
+            Assert(true,"release signature");
+        }
+        var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
+        snapshot.Bases.AddRange(added);
+        snapshot.Bases[0].Folder=@"Базы\Рабочая";
+        var window=new Main(snapshot);
+        window.Search.Text="а";
+        window.Search.Clear();
+        Assert(window.Bases.Items.Count==4,"WPF list, groups, filter");
+        var root=(FrameworkElement)window.Content;
+        window.Content=null;
+        var frame=new Border{Background=window.Background,Child=root,Width=982,Height=590};
+        frame.Measure(new Size(982,590));
+        frame.Arrange(new Rect(0,0,982,590));
+        frame.UpdateLayout();
+        var bmp=new RenderTargetBitmap(982,590,96,96,PixelFormats.Pbgra32);
+        bmp.Render(frame);
+        var png=new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bmp));
+        using var preview=File.Create(Path.Combine(AppContext.BaseDirectory,"preview.png"));
+        png.Save(preview);
+        Console.WriteLine("OK  WPF rendered");
+        void Resize(int width)
+        {
+            frame.Width=width;
+            frame.Measure(new Size(width,590));
+            frame.Arrange(new Rect(0,0,width,590));
+            frame.UpdateLayout();
+        }
+        static ScrollViewer? FindViewer(DependencyObject obj)
+        {
+            if(obj is ScrollViewer viewer)return viewer;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(obj);i++)
+                if(FindViewer(VisualTreeHelper.GetChild(obj,i)) is {} v)return v;
+            return null;
+        }
+        var scroll=FindViewer(window.Bases)!;
+        void Fits(int count)
+        {
+            double used=window.Table.Columns.Sum(c=>c.Width);
+            Console.WriteLine($"list={window.Bases.ActualWidth}, viewport={scroll.ViewportWidth}, used={used}");
+            Assert(window.Table.Columns.Count==count && scroll.ComputedHorizontalScrollBarVisibility!=Visibility.Visible
+                && used<=scroll.ViewportWidth && used>=scroll.ViewportWidth-8,$"fit {count} columns");
+        }
+        Fits(4);
+        Resize(732);
+        Fits(3);
+        Assert(window.Table.Columns.SequenceEqual(new[]{window.NameCol,window.VersionCol,window.ConfigCol}),"narrow priority");
+        Resize(1110);
+        Fits(5);
+        Resize(1400);
+        Fits(6);
+        for(int i=0;i<50;i++)snapshot.Bases.Add(new Base{Name="Дополнительная "+i,Folder=demo});
+        window.Search.Text="Дополнительная";
+        Resize(1399);
+        Assert(scroll.ComputedVerticalScrollBarVisibility==Visibility.Visible,"vertical scroll");
+        Fits(6);
+        frame.Height=540;
+        frame.UpdateLayout();
+        Fits(6);
+        Resize(732);
+        Fits(3);
+        window.ApplyColumns([new("Name",ColumnMode.Always),new("Note",ColumnMode.Always),
+            new("Version",ColumnMode.Hidden), new("Config",ColumnMode.Auto),
+            new("Release",ColumnMode.Auto),new("Address",ColumnMode.Auto)]);
+        Assert(window.Table.Columns.SequenceEqual(new[]{window.NameCol,window.NoteCol}),"forced visibility");
+        window.Table.Columns.Move(1,0);
+        Resize(1400);
+        Fits(5);
+        var reopened=new Main(snapshot);
+        var content=(FrameworkElement)reopened.Content;
+        reopened.Content=null;
+        content.Measure(new Size(1400,590));
+        content.Arrange(new Rect(0,0,1400,590));
+        content.UpdateLayout();
+        Assert(reopened.Table.Columns[0]==reopened.NoteCol && !reopened.Table.Columns.Contains(reopened.VersionCol),"saved order and visibility");
+        reopened.Close();
+        window.Close();
+        app.Shutdown();
+    }
+}

@@ -1,0 +1,1 @@
+namespace Starter; static class PublicKey { public const string Value = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEvGpsgs9hX+2t3iruWChvksQmLWA1+6jbH6TIpSkgAWuAoH5auDPNYRvtF9lpsgXwAJ7mGs1hdj3Gl/+I6C5jbA=="; }

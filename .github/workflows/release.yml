@@ -1,0 +1,54 @@
+name: Windows build and release
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: starter-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build portable x64
+        shell: pwsh
+        run: |
+          $version = "0.1.$(2 + [int]$env:GITHUB_RUN_NUMBER)"
+          "RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+          .\Build.ps1 -Version $version
+      - name: Sign release manifest
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          STARTER_RELEASE_KEY: ${{ secrets.STARTER_RELEASE_KEY }}
+        run: .\Sign.ps1
+      - name: Check starter and WPF layout
+        shell: pwsh
+        run: dotnet run --project checks/Checks.csproj -c Release
+      - name: Publish GitHub release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v$env:RELEASE_VERSION"
+          $zip = "Starter-$env:RELEASE_VERSION-win-x64.zip"
+          Compress-Archive -LiteralPath 'Releases/Starter.exe','README.md' -DestinationPath $zip -CompressionLevel NoCompression
+          gh release create $tag Releases/Starter.exe Releases/release.json $zip --target $env:GITHUB_SHA --title "Стартер 1С $tag" --generate-notes --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Publication failed.' }

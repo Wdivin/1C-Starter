@@ -1,0 +1,35 @@
+param([Parameter(Mandatory)][string]$OldExe)
+$ErrorActionPreference = 'Stop'
+$release = Join-Path $PSScriptRoot '..\Releases'
+$expected = (Get-FileHash -LiteralPath (Join-Path $release 'Starter.exe')).Hash
+$trial = Join-Path $PSScriptRoot ('bin\trial-' + [guid]::NewGuid())
+$data = New-Item -Path (Join-Path $trial 'Data') -ItemType Directory -Force
+$exe = Join-Path $trial 'Starter.exe'
+Copy-Item -LiteralPath $OldExe -Destination $exe
+[IO.File]::WriteAllText((Join-Path $data.FullName 'updates.txt'),(Resolve-Path $release).Path)
+$state = Join-Path $data.FullName 'list.json'
+[IO.File]::WriteAllText($state,'{"Schema":1,"Bases":[{"Name":"Test","Remote":true,"Server":"test","Catalog":"sample","Version":"8.5","Favorite":true}]}')
+$before = (Get-FileHash -LiteralPath $state).Hash
+function Test-StarterWindow {
+    $proc = Start-Process -FilePath $exe -WorkingDirectory $trial -WindowStyle Hidden -PassThru
+    $null = $proc.WaitForInputIdle(12000)
+    for ($i=0; $i -lt 45; $i++) {
+        $proc.Refresh()
+        if ($proc.HasExited) {throw 'Unexpected exit.'}
+        if ($proc.MainWindowHandle -ne 0 -and (Test-Path (Join-Path $trial '.update\release.json'))) {break}
+        Start-Sleep -Milliseconds 300
+    }
+    Write-Output $proc.MainWindowTitle
+    if ($proc.MainWindowHandle -eq 0) {throw 'No visible window.'}
+    if (-not $proc.CloseMainWindow()) {throw 'Close failed.'}
+    if (-not $proc.WaitForExit(10000)) {throw 'Exit timed out.'}
+}
+Test-StarterWindow
+for ($i=0; $i -lt 30; $i++) {
+    if (Test-Path -LiteralPath ($exe+'.previous')) {break}
+    Start-Sleep -Milliseconds 300
+}
+if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) {throw 'Upgrade failed.'}
+Test-StarterWindow
+if ((Get-FileHash -LiteralPath $state).Hash -ne $before) {throw 'Test profile changed.'}
+Write-Output 'PASS: signed upgrade and restart with intact test profile.'
