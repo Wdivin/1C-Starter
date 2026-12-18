@@ -1,43 +1,6 @@
 using System.IO.Compression;
 namespace Starter;
 
-static class Cache
-{
-    public static List<string> Targets(IEnumerable<Base> bases, bool roaming, bool local)
-    {
-        var paths = new List<string>();
-        foreach (var (active,folder) in new[] {(roaming,Environment.SpecialFolder.ApplicationData),(local,Environment.SpecialFolder.LocalApplicationData)})
-        {
-            if (!active) continue;
-            var parent = Environment.GetFolderPath(folder);
-            if (parent=="") continue;
-            foreach (string dir in new[]{"1cv8","1cv82"})
-            foreach (var b in bases)
-            {
-                string path = Path.Combine(parent,"1C",dir,b.Id.ToString("D"));
-                if (Directory.Exists(path)) paths.Add(path);
-            }
-        }
-        return paths;
-    }
-    public static void Clear(string path, bool profiles)
-    {
-        if (!Guid.TryParseExact(Path.GetFileName(path),"D",out _)) throw new IOException("Некорректный каталог кеша.");
-        for (var d = new DirectoryInfo(path); d!=null; d=d.Parent)
-            if (d.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new IOException("Пропущена ссылка: "+d.FullName);
-        void Clean(DirectoryInfo dir)
-        {
-            foreach (var e in dir.EnumerateFileSystemInfos())
-            {
-                if (e.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                if (e is DirectoryInfo sub) Clean(sub);
-                else if (!profiles || !e.Extension.Equals(".pfl",StringComparison.OrdinalIgnoreCase)) e.Delete();
-            }
-            if (!dir.EnumerateFileSystemInfos().Any()) dir.Delete();
-        }
-        Clean(new(path));
-    }
-}
 static class Backup
 {
     public static string Destination(Base b)

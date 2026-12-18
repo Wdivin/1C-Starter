@@ -88,10 +88,17 @@ static class Tests
             catch(InvalidDataException){}
             Assert(true,"release signature");
         }
+        DailyUse.Run(b,a);
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";
         var window=new Main(snapshot);
+        if(args is ["--ui"])
+        {
+            Updates.Source="";
+            UiSmoke.Run(window);
+            return;
+        }
         window.Search.Text="а";
         window.Search.Clear();
         Assert(window.Bases.Items.Count==4,"WPF list, groups, filter");

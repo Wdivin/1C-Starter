@@ -1,22 +1,30 @@
-param([Parameter(Mandatory)][string]$OldExe)
+param(
+    [Parameter(Mandatory)][string]$OldExe,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$GitHubHash
+)
 $ErrorActionPreference = 'Stop'
 $release = Join-Path $PSScriptRoot '..\Releases'
-$expected = (Get-FileHash -LiteralPath (Join-Path $release 'Starter.exe')).Hash
+$expected = if ($GitHubHash) { $GitHubHash } else { (Get-FileHash -LiteralPath (Join-Path $release 'Starter.exe')).Hash }
 $trial = Join-Path $PSScriptRoot ('bin\trial-' + [guid]::NewGuid())
 $data = New-Item -Path (Join-Path $trial 'Data') -ItemType Directory -Force
 $exe = Join-Path $trial 'Starter.exe'
 Copy-Item -LiteralPath $OldExe -Destination $exe
-[IO.File]::WriteAllText((Join-Path $data.FullName 'updates.txt'),(Resolve-Path $release).Path)
+$source = if ($GitHubHash) { 'GitHub' } else { (Resolve-Path $release).Path }
+[IO.File]::WriteAllText((Join-Path $data.FullName 'updates.txt'),$source)
 $state = Join-Path $data.FullName 'list.json'
 [IO.File]::WriteAllText($state,'{"Schema":1,"Bases":[{"Name":"Test","Remote":true,"Server":"test","Catalog":"sample","Version":"8.5","Favorite":true}]}')
 $before = (Get-FileHash -LiteralPath $state).Hash
 function Test-StarterWindow {
     $proc = Start-Process -FilePath $exe -WorkingDirectory $trial -WindowStyle Hidden -PassThru
     $null = $proc.WaitForInputIdle(12000)
-    for ($i=0; $i -lt 45; $i++) {
+    $limit = if ($GitHubHash) { 700 } else { 60 }
+    for ($i=0; $i -lt $limit; $i++) {
         $proc.Refresh()
         if ($proc.HasExited) {throw 'Unexpected exit.'}
-        if ($proc.MainWindowHandle -ne 0 -and (Test-Path (Join-Path $trial '.update\release.json'))) {break}
+        if ($proc.MainWindowHandle -ne 0 -and (Test-Path (Join-Path $trial '.update\release.json'))) {
+            Start-Sleep -Milliseconds 500
+            break
+        }
         Start-Sleep -Milliseconds 300
     }
     Write-Output $proc.MainWindowTitle
@@ -33,3 +41,4 @@ if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) {throw 'Upgrade failed.
 Test-StarterWindow
 if ((Get-FileHash -LiteralPath $state).Hash -ne $before) {throw 'Test profile changed.'}
 Write-Output 'PASS: signed upgrade and restart with intact test profile.'
+Write-Output $exe

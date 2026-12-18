@@ -1,4 +1,4 @@
-param([switch]$Init)
+param([switch]$Init,[string]$ExePath)
 $ErrorActionPreference = 'Stop'
 $keyDir = Join-Path $PSScriptRoot '.keys'
 $privateFile = Join-Path $keyDir 'release.pk8'
@@ -22,7 +22,7 @@ try {
     } else {
         $signer.ImportPkcs8PrivateKey([IO.File]::ReadAllBytes($privateFile), [ref]$read)
     }
-    $exe = Join-Path $PSScriptRoot 'Portable/Starter.exe'
+    $exe = if ($ExePath) { (Resolve-Path -LiteralPath $ExePath).Path } else { Join-Path $PSScriptRoot 'Portable/Starter.exe' }
     $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
     $sig = $signer.SignData([Text.Encoding]::UTF8.GetBytes("$version|$hash"),[Security.Cryptography.HashAlgorithmName]::SHA256)

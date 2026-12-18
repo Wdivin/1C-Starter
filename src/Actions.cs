@@ -65,21 +65,10 @@ public partial class Main
             Status.Text="Сохранено: "+d.FileName;
         }
     }
-    void RestoreList()
-    {
-        Directory.CreateDirectory(Snapshots);
-        var file=FileDialog("Список стартера|*.json",Snapshots);
-        if(file==null) return;
-        var copy=Store.Read(file);
-        if(!Ask($"Восстановить «{Path.GetFileName(file)}»?\nБаз: {copy.Bases.Count}, в избранном: {copy.Bases.Count(x=>x.Favorite)}.\nТекущий список будет сохранён отдельно. Данные баз не изменятся.")) return;
-        Store.Save(copy,true);
-        vault.Dispose();
-        list=copy;
-        closed.Clear();tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh();
-    }
     void Settings()
     {
         var auto=Check("Автосохранение списка перед изменениями (50 последних копий)",list.AutoSave);
+        var minimize=Check("При сворачивании убирать окно в трей",minimizeToTray);
         var source=Updates.Source;
         var mode=Combo(["GitHub","Папка","Отключено"],source switch {""=>"Отключено",Updates.GitHub=>"GitHub",_=>"Папка"});
         var folder=Input(source==Updates.GitHub?"":source);
@@ -87,12 +76,14 @@ public partial class Main
         void Toggle()=>path.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         mode.SelectionChanged+=(_,_)=>Toggle();
         Toggle();
-        Dialog("Настройки",Stack(Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),
+        Dialog("Настройки",Stack(minimize,Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),
             Header("Обновление стартера"),Field("Источник",mode),path,
             Label("Проверка при запуске, установка при выходе. Для обновлений из GitHub вход в аккаунт не требуется.")),
             ()=>{
                 if(mode.SelectedIndex==1 && string.IsNullOrWhiteSpace(folder.Text))throw new InvalidDataException("Выберите папку выпусков.");
                 Commit(x=>x.AutoSave=auto.IsChecked==true);
+                minimizeToTray=minimize.IsChecked==true;
+                Atomic(TraySetting,minimizeToTray?"on":"off");
                 Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>folder.Text.Trim(),_=>""};
             },width:570);
     }
@@ -106,23 +97,6 @@ public partial class Main
             else if(manual) Tell("Установлена актуальная версия.");
         }
         catch(Exception ex){if(manual) Tell(ex.Message,true);else Status.Text="Обновление недоступно: "+ex.Message;}
-    }
-    void ClearCache()
-    {
-        var roaming=Check("Пользовательский кеш (Roaming)",true);
-        var local=Check("Программный кеш (Local)",true);
-        var protect=Check("Сохранить файлы профилей (.pfl)",true);
-        var all=Check("Для всех баз в списке",Selected==null);
-        all.IsEnabled=Selected!=null;
-        Dialog("Очистка временных файлов",Stack(Header(Selected?.Name??"Все базы"),Label("Пользователь Windows — "+Environment.UserName),
-            roaming,local,protect,all),()=>{
-            if(!new[]{local,roaming}.Any(c=>c.IsChecked==true))throw new InvalidOperationException("Выберите вид кеша.");
-            var paths=Cache.Targets(all.IsChecked==true?list.Bases:[Current],roaming.IsChecked==true,local.IsChecked==true);
-            if(paths.Count==0){Tell("Каталогов кеша для выбранных идентификаторов нет.");return;}
-            if(!Ask($"Закройте сеансы 1С. Очистить каталоги ({paths.Count})?\n\n"+string.Join("\n",paths.Take(6))+(paths.Count>6?"\n…":"")))throw new OperationCanceledException();
-            foreach(var path in paths) Cache.Clear(path,protect.IsChecked==true);
-            Tell($"Обработано каталогов: {paths.Count}.");
-        },"Очистить",460);
     }
     async Task BackupDialog(bool restore)
     {

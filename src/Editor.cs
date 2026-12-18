@@ -69,7 +69,7 @@ static class Editor
                   Field("Исполняемый файл",exe,Browse(exe,"Клиенты 1С|1cv8.exe;1cv8c.exe")),
                   Label("Если указан файл, он имеет приоритет над версией."),
                   Header("Параметры запуска"),Field("Режим",mode),
-                  Field("Доп. параметры",options,Btn("…",()=>Constructor(options),"Конструктор параметров")),
+                  Field("Доп. параметры",options,Btn("…",()=>Parameters.Edit(options),"Конструктор параметров")),
                   Field("Внешняя обработка",epf,Browse(epf,"Обработки и отчёты|*.epf;*.erf"))),
             Stack(Header("Размещение информационной базы"),Field("Вариант",type),local,remote,
                 Header("Идентификатор базы"),Label(b.Id.ToString())),
@@ -119,32 +119,5 @@ static class Editor
                 }
             }
         },width:780,height:594);
-    }
-    static void Constructor(TextBox target)
-    {
-        (string key,string title,bool value)[] keys=[
-            ("/ClearCache","Очистить кеш при запуске",false),("/Debug","Запуск в режиме отладки",false),
-            ("/DisableStartupMessages","Отключить стартовые сообщения",false),
-            ("/DisplayAllFunctions","Показывать все функции",false),
-            ("/C","Параметр запуска конфигурации",true),("/UC","Код разрешения входа",true),
-            ("/Out","Файл вывода сообщений",true),("/L","Язык интерфейса",true),
-            ("/VL","Региональные настройки",true),("/LogUI","Журнал действий пользователя",true)];
-        var line=Input(target.Text);
-        var val=Input();
-        var choices=new ListBox{ItemsSource=keys.Select(x=>x.key.PadRight(28)+x.title).ToArray(),FontFamily=new FontFamily("Consolas"),SelectedIndex=0};
-        choices.SelectionChanged+=(_,_)=>val.IsEnabled=keys[choices.SelectedIndex].value;
-        val.IsEnabled=false;
-        void Append()
-        {
-            var item=keys[choices.SelectedIndex];
-            if(item.value && (val.Text.Trim()=="" || val.Text.Contains('"'))) throw new InvalidDataException("Введите значение без двойных кавычек.");
-            string cmd=item.key+(item.value ? " \""+val.Text+"\"" : "");
-            line.Text=(line.Text+" "+cmd).Trim();
-            val.Clear();
-        }
-        choices.MouseDoubleClick+=(_,_)=>Run(Append);
-        Dialog("Параметры запуска 1С:Предприятие 8",Stack(Header("Параметр и описание"),choices,
-            Field("Значение",val,Btn("Добавить",Append),100),Header("Строка параметров"),line),
-            ()=>{Launch.Parse(line.Text);target.Text=line.Text;},"Применить",600);
     }
 }

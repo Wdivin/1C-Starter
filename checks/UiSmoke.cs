@@ -1,0 +1,52 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Starter;
+
+static class UiSmoke
+{
+    public static void Run(Main main)
+    {
+        var app=Application.Current;
+        main.Show();
+        main.UpdateLayout();
+        main.WindowState=WindowState.Minimized;
+        if(main.IsVisible)throw new Exception("Tray minimize failed");
+        main.ShowFromTray();
+        if(!main.IsVisible || main.WindowState==WindowState.Minimized)throw new Exception("Tray restore failed");
+        Console.WriteLine("OK  tray minimize and restore");
+        void Modal(Action open,string title,Action<Window>? inspect=null)
+        {
+            bool visited=false;
+            Exception? failure=null;
+            main.Dispatcher.InvokeAsync(()=>{
+                var dialog=app.Windows.Cast<Window>().LastOrDefault(w=>w!=main);
+                try
+                {
+                    if(dialog==null || dialog.Title!=title)throw new Exception("Dialog not found: "+title);
+                    visited=true;
+                    dialog.UpdateLayout();
+                    inspect?.Invoke(dialog);
+                    Console.WriteLine($"OK  {title} {dialog.ActualWidth}x{dialog.ActualHeight}");
+                }
+                catch(Exception ex){failure=ex;}
+                finally {dialog?.Close();}
+            },DispatcherPriority.ApplicationIdle);
+            open();
+            if(failure!=null)throw failure;
+            if(!visited)throw new Exception("Dialog did not open: "+title);
+        }
+        MenuItem Find(ItemsControl source,string caption)=>source.Items.OfType<MenuItem>().Single(x=>x.Header.ToString()==caption);
+        var once=Find(main.Bases.ContextMenu!,"Разовый запуск");
+        foreach(var item in once.Items.OfType<MenuItem>())
+            Modal(()=>item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),"Разовый запуск");
+        var target=new TextBox{Text="/Debug"};
+        Modal(()=>Parameters.Edit(target),"Конструктор параметров запуска");
+        if(target.Text!="/Debug")throw new Exception("Cancel changed arguments");
+        var snapshot=Directory.GetFiles(Paths.Snapshots).First();
+        Modal(()=>main.RestorePreview(snapshot),"Восстановление списка баз");
+        main.Close();
+        app.Shutdown();
+    }
+}

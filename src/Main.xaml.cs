@@ -33,6 +33,7 @@ public partial class Main : Window
         InitColumns();
         Title="Стартер 1С   •   "+Updates.Current.ToString(3);
         BuildMenus();
+        InitTray();
         Search.TextChanged+=(_,_)=>Refresh();
         Branch.SelectionChanged+=(_,_)=>Refresh();
         Reset.Click+=(_,_)=>Search.Clear();
@@ -164,7 +165,10 @@ public partial class Main : Window
     void Start(bool designer)
     {
         var b=Current;
-        var info=Launch.Build(b,Credentials(b),designer);
+        StartSession(b,Launch.Build(b,Credentials(b),designer));
+    }
+    void StartSession(Base b,ProcessStartInfo info)
+    {
         Process.Start(info)?.Dispose();
         Commit(x=>x.Bases.Single(y=>y.Id==b.Id).LastUsed=DateTime.Now,b.Id,true);
         Status.Text="Запущено: "+b.Name+"   •   "+FileVersionInfo.GetVersionInfo(info.FileName).FileVersion;
@@ -177,6 +181,8 @@ public partial class Main : Window
         if(m==ModifierKeys.Control && k==Key.F){Search.Focus();Search.SelectAll();}
         else if(m==ModifierKeys.Alt && k==Key.Enter) Edit();
         else if(m==ModifierKeys.Control && k==Key.Enter) Start(true);
+        else if(m==ModifierKeys.Shift && k==Key.Enter) LaunchOnce(true);
+        else if(m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.Enter) LaunchOnce(false);
         else if(m==ModifierKeys.Control && k==Key.D) Star();
         else if(m==ModifierKeys.Control && k==Key.S) SaveCopy();
         else if(m==ModifierKeys.Control && k==Key.R) RestoreList();
@@ -212,6 +218,10 @@ public partial class Main : Window
         {
             Link(p,"1С:Предприятие",()=>Start(false),"Enter");
             Link(p,"Конфигуратор",()=>Start(true),"Ctrl+Enter");
+            var once=new MenuItem{Header="Разовый запуск"};
+            Link(once,"Другой пользователь…",()=>LaunchOnce(true),"Shift+Enter");
+            Link(once,"С параметрами…",()=>LaunchOnce(false),"Ctrl+Shift+Enter");
+            p.Items.Add(once);
             p.Items.Add(new Separator());
             Link(p,"Добавить базу…",()=>Edit(true),"Ins");
             Link(p,"Создать группу…",AddGroup);
@@ -219,7 +229,12 @@ public partial class Main : Window
             Link(p,"Открыть каталог",()=>Explorer(Current.Remote?throw new InvalidOperationException("Выбрана серверная база."):Full(Current.Folder)));
             Link(p,"Убрать из списка…",Remove,"Del");
             p.Items.Add(new Separator());
-            Link(p,"Очистить кеш…",ClearCache);
+            var cache=new MenuItem{Header="Очистить кеш"};
+            Link(cache,"Программный…",()=>QuickCache(true,false));
+            Link(cache,"Пользовательский…",()=>QuickCache(false,true));
+            Link(cache,"Оба…",()=>QuickCache(true,true));
+            Link(cache,"Выборочная очистка…",ClearCache);
+            p.Items.Add(cache);
             Link(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
             Link(p,"Восстановить базу…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
             p.Items.Add(new Separator());
@@ -235,6 +250,7 @@ public partial class Main : Window
         Link(files,"Восстановить список…",RestoreList,"Ctrl+R");
         Link(files,"Открыть папку сохранений",()=>{Directory.CreateDirectory(Snapshots);Explorer(Snapshots);});
         var service=Menu("Сервис");
+        Link(service,"Свернуть в трей",HideToTray);
         Link(service,"Очистить кеш…",ClearCache);
         Link(service,"Установленные платформы…",()=>Tell(string.Join("\n",Platform.Installed().Select(x=>$"{x.Release}    {x.Bits}    {x.Bin}").DefaultIfEmpty("Нет установленных платформ."))));
         Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});

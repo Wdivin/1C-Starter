@@ -1,0 +1,180 @@
+namespace Starter;
+
+static class Cache
+{
+    internal record Target(Guid Id,string Path,bool Local);
+    internal record Size(long Bytes,long Profiles,int Skipped);
+    public static string Format(long bytes)=>bytes switch
+    {
+        >=1L<<30=>$"{bytes/1073741824d:N2} ГБ",
+        >=1L<<20=>$"{bytes/1048576d:N1} МБ",
+        >=1024=>$"{bytes/1024d:N1} КБ",
+        _=>$"{bytes} Б"
+    };
+
+    public static IEnumerable<Target> Find()
+    {
+        foreach(var folder in new[]{Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolder.ApplicationData})
+        {
+            var parent=Environment.GetFolderPath(folder);
+            if(parent=="")continue;
+            foreach(string dir in new[]{"1cv8","1cv82"})
+            {
+                string root=Path.Combine(parent,"1C",dir);
+                if(!Directory.Exists(root))continue;
+                foreach(var path in Directory.EnumerateDirectories(root))
+                    if(Guid.TryParseExact(Path.GetFileName(path),"D",out var id) && id!=Guid.Empty)
+                        yield return new(id,path,folder==Environment.SpecialFolder.LocalApplicationData);
+            }
+        }
+    }
+
+    public static Size Measure(string path)=>Walk(path,false,true);
+    public static Size Clear(string path,bool profiles)=>Walk(path,true,profiles);
+
+    // Use the same traversal for estimates and deletion. Never follow directory links.
+    static Size Walk(string path,bool clean,bool preserve)
+    {
+        if(!Guid.TryParseExact(Path.GetFileName(path),"D",out var id) || id==Guid.Empty)
+            throw new IOException("Некорректный каталог кеша.");
+        long bytes=0,profiles=0;
+        int skipped=0;
+        static bool Inaccessible(Exception e)=>e is IOException or UnauthorizedAccessException;
+        void Visit(DirectoryInfo dir)
+        {
+            if(dir.Attributes.HasFlag(FileAttributes.ReparsePoint)){skipped++;return;}
+            foreach(var e in dir.EnumerateFileSystemInfos())
+            {
+                try
+                {
+                    if(e.Attributes.HasFlag(FileAttributes.ReparsePoint)){skipped++;continue;}
+                    if(e is DirectoryInfo sub){Visit(sub);continue;}
+                    long n=((FileInfo)e).Length;
+                    bool profile=e.Extension.Equals(".pfl",StringComparison.OrdinalIgnoreCase);
+                    if(clean && preserve && profile)continue;
+                    if(clean)e.Delete();
+                    bytes+=n;
+                    if(profile)profiles+=n;
+                }
+                catch(Exception ex) when(Inaccessible(ex)){skipped++;}
+            }
+            if(clean && !dir.EnumerateFileSystemInfos().Any())dir.Delete();
+        }
+        try
+        {
+            var root=new DirectoryInfo(path);
+            for(var p=root;p!=null;p=p.Parent)
+                if(p.Attributes.HasFlag(FileAttributes.ReparsePoint))return new(0,0,1);
+            Visit(root);
+        }
+        catch(Exception ex) when(Inaccessible(ex)){skipped++;}
+        return new(bytes,profiles,skipped);
+    }
+}
+
+public partial class Main
+{
+    sealed record CacheRow(Cache.Target Target,Cache.Size Size,Base? Item);
+    void ClearCache()=>Guard(()=>CacheDialog(true,true,false));
+    void QuickCache(bool local,bool roaming)=>Guard(()=>CacheDialog(local,roaming,true));
+
+    async Task CacheDialog(bool local,bool roaming,bool quick)
+    {
+        var selected=quick?Current:Selected;
+        var lookup=list.Bases.ToDictionary(x=>x.Id);
+        var rows=new List<CacheRow>();
+        await Work("Подсчёт размера кеша…",()=>Task.Run(()=>{
+            foreach(var d in Cache.Find())
+            {
+                if(quick && (d.Id!=selected!.Id || !(d.Local?local:roaming)))continue;
+                rows.Add(new(d,Cache.Measure(d.Path),lookup.GetValueOrDefault(d.Id)));
+            }
+        }));
+        if(rows.Count==0){Tell("Каталоги кеша не найдены.");return;}
+        CacheRow[] chosen;
+        bool keep=true;
+        if(quick)chosen=rows.ToArray();
+        else
+        {
+            const string current="Выбранная база",known="Все базы списка",other="Нет в списке";
+            var scope=Combo(selected==null?[known,other]:[current,known,other],selected==null?known:current);
+            var program=Check("Программный (Local)",true);
+            var user=Check("Пользовательский (Roaming)",true);
+            var protect=Check("Сохранить профили (.pfl)",true);
+            var total=Header("");
+            var panel=Stack();
+            var notice=Label("");
+            var boxes=new Dictionary<CacheRow,CheckBox>();
+            CacheRow[] Marked()=>boxes.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
+            void CountBytes()
+            {
+                var picked=Marked();
+                total.Text=$"Выбрано каталогов: {picked.Length}     К очистке: {Cache.Format(picked.Sum(r=>r.Size.Bytes-(protect.IsChecked==true?r.Size.Profiles:0)))}";
+            }
+            void Display()
+            {
+                boxes.Clear();
+                panel.Children.Clear();
+                var value=scope.SelectedItem as string;
+                notice.Text=value==other?"Эти ID могут принадлежать другим базам. Отметьте нужные каталоги вручную.":selected!=null && value==current?selected.Name:"Текущий пользователь Windows — "+Environment.UserName;
+                foreach(var row in rows.OrderBy(x=>x.Item?.Name).ThenBy(x=>x.Target.Id))
+                {
+                    var t=row.Target;
+                    if((t.Local?program:user).IsChecked!=true)continue;
+                    if(value==current?t.Id!=selected?.Id:value==other?row.Item!=null:row.Item==null)continue;
+                    string title=(row.Item?.Name??t.Id.ToString())+(t.Local?"  ·  Local":"  ·  Roaming");
+                    var box=Check(title,value!=other);
+                    box.ToolTip=t.Path;
+                    box.Click+=(_,_)=>CountBytes();
+                    boxes.Add(row,box);
+                    var size=Label(Cache.Format(row.Size.Bytes)+(row.Size.Skipped>0?" (частично)":""));
+                    DockPanel.SetDock(size,Dock.Right);
+                    var line=new DockPanel();
+                    line.Children.Add(size);
+                    line.Children.Add(box);
+                    panel.Children.Add(line);
+                }
+                if(boxes.Count==0)panel.Children.Add(Label("Каталоги кеша не найдены."));
+                CountBytes();
+            }
+            scope.SelectionChanged+=(_,_)=>Display();
+            program.Click+=(_,_)=>Display();
+            user.Click+=(_,_)=>Display();
+            protect.Click+=(_,_)=>CountBytes();
+            Display();
+            var body=new DockPanel();
+            var top=Stack(Field("Область очистки",scope),Row(program,user),notice);
+            var foot=Stack(protect,total);
+            DockPanel.SetDock(top,Dock.Top);
+            DockPanel.SetDock(foot,Dock.Bottom);
+            body.Children.Add(top);
+            body.Children.Add(foot);
+            body.Children.Add(new ScrollViewer{Content=panel,Background=Brushes.White,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+            if(!Dialog("Очистка кеша",body,()=>{
+                if(Marked().Length==0)throw new InvalidOperationException("Отметьте каталоги для очистки.");
+            },"Далее",635,465))return;
+            chosen=Marked();
+            keep=protect.IsChecked==true;
+        }
+        long bytes=chosen.Sum(x=>x.Size.Bytes-(keep?x.Size.Profiles:0));
+        var breakdown=chosen.GroupBy(x=>x.Target.Local).Select(g=>
+            (g.Key?"Программный":"Пользовательский")+" — "+Cache.Format(g.Sum(r=>r.Size.Bytes-(keep?r.Size.Profiles:0))));
+        string warning=chosen.Any(x=>x.Item==null)?"Внимание! Выбраны каталоги вне списка.\n":"";
+        string name=quick?selected!.Name+"\n":"";
+        if(!Ask($"{name}{warning}Закройте сеансы 1С. Очистить кеш ({Cache.Format(bytes)})?\n"+
+            string.Join("\n",breakdown)+(keep?"\nПрофили .pfl сохранятся.":"\nФайлы профилей тоже будут удалены.")+
+            "\n\n"+string.Join("\n",chosen.Take(5).Select(x=>x.Target.Path))+(chosen.Length>5?$"\nИ ещё {chosen.Length-5}…":"")))return;
+        long freed=0;
+        int skipped=0;
+        await Work("Очистка кеша…",()=>Task.Run(()=>{
+            foreach(var row in chosen)
+            {
+                var result=Cache.Clear(row.Target.Path,keep);
+                freed+=result.Bytes;
+                skipped+=result.Skipped;
+            }
+        }));
+        Status.Text=$"Кеш очищен. Удалено: {Cache.Format(freed)}";
+        if(skipped>0)Tell($"Удалено: {Cache.Format(freed)}. Пропущено занятых файлов, недоступных объектов или ссылок: {skipped}.",true);
+    }
+}
