@@ -5,6 +5,7 @@ static class Editor
     public static bool Edit(Library list, Vault vault, Base b)
     {
         var name=Input(b.Name);
+        var kind=Protection.Selector(b.Kind);
         var groups=Combo(list.Groups.Concat(list.Bases.Select(x=>x.Group)).Prepend(""),b.Group,true);
         var version=Combo(new[]{"8.3","8.5"}.Concat(Platform.Installed().Select(x=>x.Release.ToString())),b.Version,true);
         var bits=Combo(["Авто","x64","x86"],b.Bits);
@@ -62,7 +63,7 @@ static class Editor
         var favorite=Check("В избранном",b.Favorite);
         var dbl=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
         var pages = new FrameworkElement[]{
-            Stack(Header("Сведения о конфигурации"),Field("Конфигурация",config),Field("Релиз",release),Field("Комментарий",note),
+            Stack(Field("Назначение",kind),Header("Сведения о конфигурации"),Field("Конфигурация",config),Field("Релиз",release),Field("Комментарий",note),
                   Header("Используемая платформа"),Field("Версия платформы",version),Field("Разрядность",bits),
                   Field("Исполняемый файл",exe,Browse(exe,"Клиенты 1С|1cv8.exe;1cv8c.exe")),
                   Label("Если указан файл, он имеет приоритет над версией."),
@@ -92,6 +93,7 @@ static class Editor
         DockPanel.SetDock(top,Dock.Top);
         body.Children.Add(top); body.Children.Add(nav); body.Children.Add(frame);
         return Dialog("Свойства информационной базы",body,()=>{
+            b.Kind=(BaseKind)kind.SelectedIndex;
             b.Name=name.Text.Trim(); b.Group=groups.Text.Trim().Replace('/','\\').Trim('\\');
             b.Folder=folder.Text.Trim(); b.Server=server.Text.Trim(); b.Catalog=catalog.Text.Trim(); b.Remote=type.SelectedIndex==1;
             b.Config=config.Text; b.Description=note.Text; b.Release=release.Text;

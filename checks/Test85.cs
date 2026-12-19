@@ -59,7 +59,8 @@ static class Test85
         var xml=XDocument.Load(cfg);
         string marker=Guid.NewGuid().ToString("N");
         xml.Descendants().First(x=>x.Name.LocalName=="Comment").Value=marker;
-        xml.Descendants().First(x=>x.Name.LocalName=="Name").Value="КопияСтартера03";
+        var title="КопияСтартера04"+marker[..6];
+        xml.Descendants().First(x=>x.Name.LocalName=="Name").Value=title;
         xml.Save(cfg);
         var load=Launch.Build(source,new(),true);
         load.ArgumentList.Add("/LoadConfigFromFiles");
@@ -91,20 +92,7 @@ static class Test85
         var cf=Backup.Save(source,new(),plan,progress).GetAwaiter().GetResult();
         Backup.Verified(cf.Files[2]);
         Console.WriteLine("PASS: 8.5 DT, CF, 3 locations, new copy, history restore, safety and original marker");
-        using var client=Process.Start(Launch.Build(copy,new(),false))!;
-        for(int i=0;i<60;i++)
-        {
-            Thread.Sleep(500);
-            client.Refresh();
-            if(client.HasExited)break;
-            if(client.MainWindowTitle.Contains("КопияСтартера03"))
-            {
-                Console.WriteLine($"PASS: {client.MainWindowTitle}");
-                client.CloseMainWindow();
-                return;
-            }
-        }
-        throw new IOException("Did not see the expected test client.");
+        WorkspaceChecks.OpenFromTray(library,copy,title);
     }
     sealed class Steps:IProgress<BackupStep>
     {

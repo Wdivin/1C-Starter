@@ -151,6 +151,7 @@ public partial class Main
                 Tell(library==source?"Введите мастер-пароль снимка для переноса учётных записей.":"Введите мастер-пароль текущего списка для повторного шифрования.");
                 Unlock(key,library);
             });
+            if(!Protection.AllowChanges(list,result))throw new OperationCanceledException();
             Store.Save(result,true);
         },"Восстановить",650,540))return;
         vault.Dispose();

@@ -13,6 +13,7 @@ public class Accounts
 }
 public class Base
 {
+    public BaseKind Kind { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public string Group { get; set; } = "";
@@ -45,6 +46,7 @@ public class Base
     internal string Key => Remote ? "S:" + Address.Trim() : "F:" + Path.TrimEndingDirectorySeparator(Full(Folder));
     internal void Validate()
     {
+        if(!Enum.IsDefined(Kind))throw new InvalidDataException("Неизвестное назначение базы.");
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || (Remote ?
             string.IsNullOrWhiteSpace(Server) || string.IsNullOrWhiteSpace(Catalog) : string.IsNullOrWhiteSpace(Folder)))
             throw new InvalidDataException("Укажите наименование и заполните раздел «Подключение».");

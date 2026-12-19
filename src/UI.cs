@@ -60,13 +60,14 @@ static class UI
         return d.ShowDialog()==true ? d.FileName : null;
     }
     public static Button Browse(TextBox t,string? filter=null) => Btn("…",()=> t.Text=(filter==null?FolderDialog():FileDialog(filter))??t.Text,"Обзор");
-    public static bool Dialog(string title,FrameworkElement body,Action ok,string accept="Сохранить",double width=520,double height=0,Button? extra=null)
+    public static bool Dialog(string title,FrameworkElement body,Action ok,string accept="Сохранить",double width=520,double height=0,Button? extra=null,CheckBox? permission=null)
     {
         var d = new Window {Title=title,Width=width,Owner=Owner,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             MaxHeight=SystemParameters.WorkArea.Height-16,MinWidth=Math.Min(width,420),MinHeight=150};
         if (height>0) d.Height=height;
         else d.SizeToContent=SizeToContent.Height;
         var apply=Btn(accept,()=>{ok(); d.DialogResult=true;});
+        if(permission!=null)apply.SetBinding(UIElement.IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=permission});
         apply.IsDefault=true;
         var cancel=Btn("Закрыть",()=>d.DialogResult=false);
         cancel.IsCancel=true;

@@ -91,9 +91,14 @@ static class Tests
             Assert(true,"release signature");
         }
         DailyUse.Run(b,a);
+        WorkspaceChecks.Run(snapshot);
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";
+        snapshot.Bases[0].Kind=BaseKind.Production;
+        snapshot.Bases[0].LastUsed=DateTime.Now;
+        added[0].Kind=BaseKind.Test;
+        added[0].LastUsed=DateTime.Now.AddMinutes(-5);
         var window=new Main(snapshot);
         if(args is ["--ui"])
         {
@@ -147,6 +152,13 @@ static class Tests
         Fits(5);
         Resize(1400);
         Fits(6);
+        window.ApplyColumns([new("Name",ColumnMode.Always),new("Size",ColumnMode.Always),
+            new("Modified",ColumnMode.Always),new("Version",ColumnMode.Always)]);
+        Resize(1390);
+        Fits(4);
+        Assert(window.Table.Columns.Contains(window.SizeCol) && window.Table.Columns.Contains(window.ModifiedCol),"optional file columns");
+        window.ApplyColumns([new("Name",ColumnMode.Always),new("Version",ColumnMode.Auto),new("Config",ColumnMode.Auto),
+            new("Release",ColumnMode.Auto),new("Address",ColumnMode.Auto),new("Note",ColumnMode.Auto)]);
         for(int i=0;i<50;i++)snapshot.Bases.Add(new Base{Name="Дополнительная "+i,Folder=demo});
         window.Search.Text="Дополнительная";
         Resize(1399);

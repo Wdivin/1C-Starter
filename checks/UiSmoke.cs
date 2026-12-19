@@ -38,6 +38,22 @@ static class UiSmoke
             if(!visited)throw new Exception("Dialog did not open: "+title);
         }
         MenuItem Find(ItemsControl source,string caption)=>source.Items.OfType<MenuItem>().Single(x=>x.Header.ToString()==caption);
+        void InvokeMenu(string caption)=>Find(main.Bases.ContextMenu!,caption).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы");
+        Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы");
+        var original=File.ReadAllText(Store.FileName);
+        Modal(()=>InvokeMenu("Убрать из списка…"),"Защита рабочей базы",window=>{
+            var dock=(DockPanel)window.Content;
+            var foot=(DockPanel)dock.Children[0];
+            var buttons=(StackPanel)foot.Children[0];
+            var proceed=(Button)buttons.Children[0];
+            if(proceed.IsEnabled)throw new Exception("Protection allowed by default");
+            var box=((StackPanel)dock.Children[1]).Children.OfType<CheckBox>().Single();
+            box.IsChecked=true;
+            if(!proceed.IsEnabled)throw new Exception("Cannot give one-time permission");
+        });
+        Modal(()=>InvokeMenu("Убрать из списка…"),"Защита рабочей базы");
+        if(File.ReadAllText(Store.FileName)!=original)throw new Exception("Cancel changed protected record");
         var once=Find(main.Bases.ContextMenu!,"Разовый запуск");
         foreach(var item in once.Items.OfType<MenuItem>())
             Modal(()=>item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),"Разовый запуск");

@@ -124,6 +124,7 @@ public partial class Main
     {
         var typed=Input();
         bool cfg=Path.GetExtension(selected.File).Equals(".cf",StringComparison.OrdinalIgnoreCase);
+        if(!Protection.Allow(list,b,cfg?"Загрузить конфигурацию из CF":"Заменить данные из DT"))return;
         if(!Dialog(cfg?"Загрузка конфигурации из CF":"Загрузка данных из DT",
             Stack(Header(cfg?"Основная конфигурация будет заменена без обновления БД":"Все данные выбранной базы будут заменены"),
             Label(b.Name+"\n"+b.Address+"\n\nФайл: "+selected.File),
@@ -145,6 +146,7 @@ public partial class Main
     internal Base? CopySettings(Base b,Selection? selected)
     {
         var name=Input(b.Name+" — копия");
+        var kind=Protection.Selector(BaseKind.Test);
         var groups=Combo(list.Groups.Concat(list.Bases.Select(x=>x.Group)).Prepend("").Prepend("Копии"),"Копии",true);
         string leaf="Copy_"+DateTime.Now.ToString("yyyyMMdd_HHmmss");
         var folder=Input(Path.Combine("Copies",leaf));
@@ -155,9 +157,10 @@ public partial class Main
         Base? result=null;
         if(!Dialog("Создать копию базы",Stack(Header(b.Name),
             Label(selected==null?"Закройте сеансы. Стартер выгрузит базу в DT и загрузит её в новую файловую базу. Выгрузка останется в истории.":selected.File),
-            Field("Название копии",name),Field("Новая папка",folder,choose),Field("Группа",groups),
+            Field("Название копии",name),Field("Назначение",kind),Field("Новая папка",folder,choose),Field("Группа",groups),
             Label("Копия получит отдельную запись в списке. Пароли стартера, обработка и параметры запуска не переносятся.")),()=>{
                 var copy=Backup.NewBase(b,name.Text,folder.Text,groups.Text);
+                copy.Kind=(BaseKind)kind.SelectedIndex;
                 if(list.Bases.Any(x=>x.Key.Equals(copy.Key,StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("Этот каталог уже зарегистрирован.");
                 result=copy;

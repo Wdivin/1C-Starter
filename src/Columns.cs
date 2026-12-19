@@ -19,7 +19,8 @@ public partial class Main
     static string LayoutFile => Path.Combine(Data,"columns.json");
 
     ColumnChoice[] Defaults() => specs.Select(s=>new ColumnChoice(s.Key,
-        s.Column==NameCol ? ColumnMode.Always : ColumnMode.Auto)).ToArray();
+        s.Column==NameCol ? ColumnMode.Always :
+        s.Column==SizeCol || s.Column==ModifiedCol ? ColumnMode.Hidden : ColumnMode.Auto)).ToArray();
 
     ColumnChoice[] ReadLayout()
     {
@@ -45,7 +46,9 @@ public partial class Main
             new("Config",ConfigCol,164,3),
             new("Release",ReleaseCol,110,1),
             new("Address",AddressCol,210,4),
-            new("Note",NoteCol,170,3)
+            new("Note",NoteCol,170,3),
+            new("Size",SizeCol,98,1),
+            new("Modified",ModifiedCol,149,1)
         ];
         layout=ReadLayout();
         var menu=new ContextMenu();
@@ -151,7 +154,7 @@ public partial class Main
         Draw();
         var reset=Btn("По умолчанию",()=>{draft=Defaults().ToList();Draw();});
         Dialog("Колонки списка баз",Stack(Header("Порядок слева направо"),rows,
-            Label("В режиме «Авто» при нехватке места скрываются комментарий, подключение, релиз, конфигурация и версия — в этом порядке.")),
+            Label("В режиме «Авто» сначала скрываются дата, размер и комментарий. «Всегда» оставляет колонку на экране.")),
             ()=>ApplyColumns(draft.ToArray()),"Применить",475,extra:reset);
     }
 }

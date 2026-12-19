@@ -1,13 +1,21 @@
 namespace Starter;
-record Entry(Base? Item,string Group,int Depth,bool Closed=false)
+record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=BaseKind.Unspecified)
 {
+    public FileDetails Stats { get; }=new(Item);
+    public string? Mark=>Kind switch
+    {
+        BaseKind.Production=>"M8,0 L15,3 V7 C15,11 12,14 8,16 C4,14 1,11 1,7 V3 Z M7,4 H9 V9 H7 Z M7,10 H9 V12 H7 Z",
+        BaseKind.Test=>"M5,1 H11 V3 H10 V6 L15,14 Q15,16 13,16 H3 Q1,16 1,14 L6,6 V3 H5 Z M7,3 V7 L5,10 H11 L9,7 V3 Z",
+        _=>null
+    };
+    public Brush MarkInk=>Kind==BaseKind.Production?ColorOf("#965313"):ColorOf("#236C88");
     public string Name => Item?.Name ?? (Closed?"▸  ":"▾  ")+Group.Split('\\').Last();
     public string Version => Item?.Version??"";
     public string Config => Item?.Config??"";
     public string Release => Item?.Release??"";
     public string Note => Item?.Description??"";
     public string Address => Item?.Address??"";
-    public string Hint => Item==null ? Group : string.Join("\n",new[]{Name,"1С "+Version,
+    public string Hint => Item==null ? Group : string.Join("\n",new[]{Name,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
         (Config+" "+Release).Trim(),Address,Note}.Where(s=>s.Length!=0));
     public string Symbol => Item==null ? "\uE8B7" : Item.Favorite ? "\uE735" : Item.Remote ? "\uE968" : "\uE8CE";
     public Brush Tint => ColorOf(Item==null || Item.Favorite ? "#CA8A14" : Item.Remote ? "#387A77" : "#4279A8");
@@ -31,6 +39,7 @@ public partial class Main : Window
         list=library;
         InitializeComponent();
         InitColumns();
+        InitMoving();
         Title="Стартер 1С   •   "+Updates.Current.ToString(3);
         BuildMenus();
         InitTray();
@@ -51,7 +60,8 @@ public partial class Main : Window
     {
         Location.Text=Selected?.Address??Group;
         Location.ToolTip=Location.Text;
-        Status.Text=Selected is {} b ? $"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
+        string role=Bases.SelectedItem is Entry row && row.Kind!=BaseKind.Unspecified?row.Kind.Title()+"   •   ":"";
+        Status.Text=Selected is {} b ? role+$"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
     }
     void Refresh(Guid? select=null)
     {
@@ -63,6 +73,7 @@ public partial class Main : Window
         string term=Search.Text.Trim();
         var items=input.Where(x=>string.Join(" ",x.Name,x.Group,x.Description,x.Address,x.Config,x.Release,x.Version).Contains(term,StringComparison.CurrentCultureIgnoreCase)).ToList();
         var rows=new List<Entry>();
+        var protectedKeys=Protection.ProtectedKeys(list);
         if(tab==0 && term=="")
         {
             var groups=items.Select(x=>x.Group).ToList();
@@ -79,11 +90,11 @@ public partial class Main : Window
                     if(!hide) Tree(g+"\\",depth+1);
                 }
                 foreach(var b in items.Where(x=>string.Equals(x.Group,path.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
-                    rows.Add(new(b,b.Group,depth));
+                    rows.Add(new(b,b.Group,depth,Kind:b.Effective(protectedKeys)));
             }
             Tree("",0);
         }
-        else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0)));
+        else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0,Kind:x.Effective(protectedKeys))));
         Bases.ItemsSource=rows;
         Bases.SelectedItem=rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
         if(Bases.SelectedItem!=null) Bases.ScrollIntoView(Bases.SelectedItem);
@@ -109,6 +120,7 @@ public partial class Main : Window
         {
             if (!Editor.Edit(copy,vault,b)) return;
             if(add) copy.Bases.Add(b); else copy.Bases[copy.Bases.FindIndex(x=>x.Id==b.Id)]=b;
+            if(!Protection.AllowChanges(list,copy))return;
             Store.Save(copy);
             list=copy;
             if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
@@ -130,7 +142,7 @@ public partial class Main : Window
     {
         if(Selected is {} b)
         {
-            if(Ask($"Убрать «{b.Name}» из списка? Данные базы останутся на месте."))
+            if(Protection.Allow(list,b,"Убрать запись из списка") && Ask($"Убрать «{b.Name}» из списка? Данные базы останутся на месте."))
                 Commit(x=>x.Bases.RemoveAll(y=>y.Id==b.Id));
         }
         else if(Group!="")
@@ -178,7 +190,14 @@ public partial class Main : Window
     {
         var m=Keyboard.Modifiers;
         var k=e.Key==Key.System?e.SystemKey:e.Key;
+        if(cancelMove!=null)
+        {
+            if(k==Key.Escape)cancelMove();
+            e.Handled=true;
+            return;
+        }
         if(m==ModifierKeys.Control && k==Key.F){Search.Focus();Search.SelectAll();}
+        else if(m==ModifierKeys.Control && k==Key.I) ShowInfo(Current);
         else if(m==ModifierKeys.Alt && k==Key.Enter) Edit();
         else if(m==ModifierKeys.Control && k==Key.Enter) Start(true);
         else if(m==ModifierKeys.Shift && k==Key.Enter) LaunchOnce(true);
@@ -239,6 +258,7 @@ public partial class Main : Window
             Link(p,"История и восстановление…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
             Link(p,"Создать копию базы…",()=>Guard(()=>CopyDialog(Current,null)));
             p.Items.Add(new Separator());
+            Link(p,"Карточка базы…",()=>ShowInfo(Current),"Ctrl+I");
             Link(p,"Свойства информационной базы…",()=>Edit(),"Alt+Enter");
         }
         var files=Menu("Список баз");

@@ -8,7 +8,7 @@ static partial class Backup
         {
             Name=name.Trim(),Folder=folder.Trim(),Group=group.Trim().Trim('\\'),Version=original.Version,
             Bits=original.Bits,Platform=original.Platform,Config=original.Config,Release=original.Release,
-            Description="Копия · "+original.Name
+            Description="Копия · "+original.Name,Kind=BaseKind.Test
         };
         copy.Validate();
         var dir=Full(copy.Folder);
