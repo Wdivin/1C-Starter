@@ -23,6 +23,11 @@ static class Tests
         if (args is ["--metadata"]) { Test85.CheckMetadata(); return; }
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        if(args is ["--archives",var rar])
+        {
+            ArchiveChecks.Run(Path.GetFullPath(rar),true).GetAwaiter().GetResult();
+            return;
+        }
         if(args is ["--github"])
         {
             Assert(Updates.Check(new Version(0,1,2,0)) && File.Exists(Updates.Pending),"GitHub download, signature, version and SHA-256");
@@ -96,6 +101,7 @@ static class Tests
         WorkspaceChecks.Run(snapshot);
         PlatformChecks.Run(snapshot.Bases[0]).GetAwaiter().GetResult();
         IntegrityChecks.Run().GetAwaiter().GetResult();
+        ArchiveChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         UserBatchChecks.Run(snapshot);

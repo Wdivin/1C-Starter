@@ -6,6 +6,9 @@
 Portable/
 Releases/
 *.zip
+*.7z
+*.rar
+/Tools/
 Data/
 Backups/
 *.pk8

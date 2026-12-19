@@ -13,16 +13,17 @@ static partial class Backup
     {
         string format = Path.GetExtension(path).ToLowerInvariant();
         if (restore && !File.Exists(path)) throw new FileNotFoundException(path);
-        if (format is not (".dt" or ".cf" or ".zip")) throw new InvalidDataException("Нужен DT, CF или ZIP.");
+        if (format is not (".dt" or ".cf" or ".zip" or ".7z" or ".rar")) throw new InvalidDataException("Нужен DT, CF, ZIP, 7z или RAR.");
         string temp = Path.Combine(Path.GetDirectoryName(path)!,Guid.NewGuid()+".partial"+format);
         string log = Path.Combine(Data,"Logs",Guid.NewGuid()+".log");
         if (!restore) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         try
         {
-            if (format==".zip")
+            if (format is ".zip" or ".7z" or ".rar")
             {
-                if (restore || b.Remote) throw new InvalidOperationException("ZIP предназначен для копирования файловой базы.");
-                await Task.Run(()=>Zip(Full(b.Folder),temp,progress));
+                if (restore || b.Remote) throw new InvalidOperationException("Архивы предназначены для закрытых файловых баз. Восстановление доступно только в новую папку.");
+                if(format==".zip")await Task.Run(()=>Zip(Full(b.Folder),temp,progress));
+                else await ArchiveTool.Create(Full(b.Folder),temp,progress);
             }
             else
             {

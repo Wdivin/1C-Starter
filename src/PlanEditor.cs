@@ -7,7 +7,8 @@ sealed class PlanEditor
     readonly ComboBox selector=new();
     readonly TextBox name=Input(),prefix=Input(),template=Input(),limit=Input();
     readonly TextBox[] dirs=[Input(),Input(),Input()];
-    readonly ComboBox format=Combo(["DT","CF","ZIP"],"DT");
+    readonly ComboBox format=Combo(["DT","CF","ZIP","7z","RAR"],"DT");
+    readonly TextBlock tool=Label("");
     readonly Base source;
     readonly Button remove;
     readonly TextBlock preview=Label("");
@@ -40,18 +41,34 @@ sealed class PlanEditor
         DockPanel.SetDock(buttons,Dock.Right);
         bar.Children.Add(buttons);bar.Children.Add(selector);
         var section=Stack(Header("Резервное копирование"),Field("Сценарий",bar),
-            Field("Название",name),Field("Формат",format),Field("Префикс",prefix),
+            Field("Название",name),Field("Формат",format),tool,Field("Префикс",prefix),
             Field("Шаблон имени",template),Label("{Prefix}   {IBName}   {Date}   {Time}   {Script}   {Version}"),preview,
             Field("Хранить копий",limit),Label("0 — без лимита. Лимит действует отдельно для каждого каталога."),
             Field("Каталог",dirs[0],Browse(dirs[0])),
             Field("Доп. каталог 1",dirs[1],Browse(dirs[1])),
             Field("Доп. каталог 2",dirs[2],Browse(dirs[2])),
-            Label("DT — вся база. CF — только конфигурация. ZIP — файл закрытой базы. Пути без буквы диска считаются от папки стартера."));
+            Label("DT — вся база. CF — только конфигурация. ZIP, 7z и RAR — файл закрытой базы. Относительные пути считаются от папки стартера."));
         View=section;
         selector.SelectionChanged+=(_,_)=>{if(!updating)ShowPlan();};
         foreach(var t in dirs.Concat([name,prefix,template,limit]))t.TextChanged+=(_,_)=>ReadFields();
-        format.SelectionChanged+=(_,_)=>ReadFields();
+        format.SelectionChanged+=(_,_)=>{ReadFields();ShowTool();};
         Select(Math.Max(0,plans.FindIndex(p=>p.Id==b.SelectedPlan)));
+    }
+    void ShowTool()
+    {
+        var value=format.SelectedItem as string;
+        tool.Visibility=value is "7z" or "RAR"?Visibility.Visible:Visibility.Collapsed;
+        if(tool.Visibility!=Visibility.Visible)return;
+        try
+        {
+            tool.Text=ArchivePaths.Read().Resolve(value!).Exe;
+            tool.Foreground=ColorOf("#356885");
+        }
+        catch(Exception e) when(e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            tool.Text=e.Message;
+            tool.Foreground=ColorOf("#9B4A22");
+        }
     }
 
     void Select(int index)

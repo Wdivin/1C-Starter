@@ -50,14 +50,15 @@ static partial class Backup
             input=Full(dump.Files[0].Path);
         }
         string ext=Path.GetExtension(input).ToLowerInvariant();
-        if(ext is not (".dt" or ".zip") || !File.Exists(input) || new FileInfo(input).Length==0)
-            throw new InvalidDataException("Для новой базы нужен непустой файл DT или ZIP.");
+        if(ext is not (".dt" or ".zip" or ".7z" or ".rar") || !File.Exists(input) || new FileInfo(input).Length==0)
+            throw new InvalidDataException("Для новой базы нужен непустой файл DT, ZIP, 7z или RAR.");
         string final=Path.TrimEndingDirectorySeparator(Full(target.Folder));
         string staging=Path.Combine(Path.GetDirectoryName(final)!,".starter-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
         try
         {
-            if(ext==".zip")Extract(input,staging,progress);
+            if(ext is ".7z" or ".rar")await ArchiveTool.Extract(input,staging,progress);
+            else if(ext==".zip")Extract(input,staging,progress);
             else
             {
                 var blank=Clone(target);

@@ -72,7 +72,7 @@ sealed class LegacyProfile
         if(b.Prefix=="")b.Prefix=Prefix;
         foreach(var script in scripts)
         {
-            if(b.Remote && script.Format=="ZIP")continue;
+            if(b.Remote && BackupPlan.IsArchive(script.Format))continue;
             var folders=script.Targets.DefaultIfEmpty("").Select(v=>string.IsNullOrWhiteSpace(v)?b.BackupDir:v)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToList();
             var plan=new BackupPlan{Name=script.Name,Format=script.Format,Prefix=b.Prefix,Folders=folders,
@@ -149,9 +149,10 @@ sealed class LegacyData
             string name=Read("INFO","Name");
             string format=Read("FILE","FormatId") switch
             {
-                "0"=>"DT","1"=>"CF","2" when !name.Contains("7z",StringComparison.OrdinalIgnoreCase)=>"ZIP",_=>""
+                "0"=>"DT","1"=>"CF","2"=>Regex.IsMatch(name,@"7[\s-]*z",RegexOptions.IgnoreCase)?"7z":"ZIP","3"=>"RAR",_=>""
             };
-            if(format==""){Warnings.Add("Не поддерживается сценарий «"+name+"»");continue;}
+            if(format=="" || (int.TryParse(Read("ARCHIVE","SplitVolume"),out var volume) && volume>0))
+            {Warnings.Add("Не поддерживается сценарий «"+name+"»");continue;}
             var targets=Enumerable.Range(1,3).Where(i=>Read("TARGET","UseLocalFolder"+i)=="1")
                 .Select(i=>Read("TARGET","LocalFolder"+i)).ToArray();
             Scripts.Add(new(Read("FILE","ID"),name,format,Read("FILE","FName"),targets,0));
@@ -201,9 +202,10 @@ sealed class LegacyData
             string name=Get(s,"Name");
             var format=Get(s,"Format").ToUpperInvariant() switch
             {
-                "DT" or "0"=>"DT","CF" or "1"=>"CF","ZIP" or "2"=>"ZIP",_=>""
+                "DT" or "0"=>"DT","CF" or "1"=>"CF","ZIP" or "2"=>"ZIP",
+                "SEVENZIP" or "7Z" or "3"=>"7z","RAR" or "4"=>"RAR",_=>""
             };
-            if(format=="" || Yes(s,"WholeFolder"))
+            if(format=="" || Yes(s,"WholeFolder") || (int.TryParse(Get(s,"SplitVolumeMb"),out var volume) && volume>0))
             {Warnings.Add("Не поддерживается сценарий «"+name+"»");continue;}
             var targets=s.TryGetProperty("Targets",out var values)?values.EnumerateArray().Select(x=>x.ToString()).ToArray():[];
             int.TryParse(Get(s,"KeepLast"),out int keep);

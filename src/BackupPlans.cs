@@ -10,7 +10,8 @@ public sealed class BackupPlan
     public List<string> Folders {get;set;}=["Backups"];
     public int Keep {get;set;}
 
-    internal static BackupPlan Default(Base b)=>new(){Format=b.Remote && b.Format=="ZIP"?"DT":b.Format,
+    internal static bool IsArchive(string format)=>format is "ZIP" or "7z" or "RAR";
+    internal static BackupPlan Default(Base b)=>new(){Format=b.Remote && IsArchive(b.Format)?"DT":b.Format,
         Prefix=b.Prefix,Folders=[b.BackupDir]};
     internal static BackupPlan Active(Base b)=>b.BackupPlans.FirstOrDefault(x=>x.Id==b.SelectedPlan)
         ?? b.BackupPlans.FirstOrDefault() ?? Default(b);
@@ -18,7 +19,9 @@ public sealed class BackupPlan
     {
         if(Id==Guid.Empty || string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Template))
             throw new InvalidDataException("Заполните название сценария и шаблон.");
-        if(Format is not ("DT" or "ZIP" or "CF") || (Format=="ZIP" && b.Remote))
+        if(Format is not ("DT" or "CF") && !IsArchive(Format))
+            throw new InvalidDataException("Неизвестный формат резервной копии.");
+        if(IsArchive(Format) && b.Remote)
             throw new InvalidDataException("Выберите DT или CF для серверной базы.");
         if(Keep is <0 or >9999)throw new InvalidDataException("Лимит копий должен быть от 0 до 9999.");
         if(Folders.Count is <1 or >3 || Folders.Any(string.IsNullOrWhiteSpace) ||
@@ -143,7 +146,7 @@ static partial class Backup
                 Directory.CreateDirectory(dir);
                 if(files.Count==0)
                 {
-                    if(plan.Format!="ZIP")
+                    if(!BackupPlan.IsArchive(plan.Format))
                         platform=FileVersionInfo.GetVersionInfo(Launch.Resolve(b,true)).FileVersion??b.Version;
                     progress?.Report(new("Создание "+plan.Format+" · "+b.Name));
                     await Run(b,accounts,path,false,progress);

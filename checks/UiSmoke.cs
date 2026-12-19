@@ -41,6 +41,7 @@ static class UiSmoke
         void InvokeMenu(string caption)=>Find(main.Bases.ContextMenu!,caption).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы");
         Modal(main.ShowPlatforms,"Установленные платформы");
+        Modal(Main.ArchiverSettings,"Архиваторы");
         Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы");
         var original=File.ReadAllText(Store.FileName);
         Modal(()=>InvokeMenu("Убрать из списка…"),"Защита рабочей базы",window=>{

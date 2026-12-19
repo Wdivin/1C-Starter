@@ -116,10 +116,13 @@ static class ExchangeChecks
         File.WriteAllText(smc,$"[{id}]\nEntUser=legacy\nEntPassword=opaque\nCfgUser=designer\nCfgPassword=otheropaque\nLaunchDate=12.10.2025 16:02:21\nFavorite=1\nBackupScriptID=A1");
         var scripts=Directory.CreateDirectory(Path.Combine(dir,"BackupScripts"));
         File.WriteAllText(Path.Combine(scripts.FullName,"a.bks"),"[INFO]\nName=Мой DT\n[FILE]\nID=A1\nFormatId=0\nFName={IBName}_{Date4}\n[TARGET]\nUseLocalFolder1=1\nLocalFolder1=Мои копии");
+        File.WriteAllText(Path.Combine(scripts.FullName,"b.bks"),"[INFO]\nName=Архив 7Zip\n[FILE]\nID=B1\nFormatId=2\nFName={IBName}_{Date4}");
+        File.WriteAllText(Path.Combine(scripts.FullName,"c.bks"),"[INFO]\nName=Мой RAR\n[FILE]\nID=C1\nFormatId=3\nFName={IBName}_{Date4}");
         var sm14=new Exchange(start,doc,settings:LegacyData.Read(smc));
         var from14=sm14.ImportInto(start,sm14.Rows.ToArray(),true,vault,_=>{});
         var item=from14.Bases.Single(x=>x.Id==id);
         var account=vault.Open(item);
+        Check(item.BackupPlans.Any(p=>p.Format=="7z") && item.BackupPlans.Any(p=>p.Format=="RAR"),"1.4 archive scenarios");
         Check(account.Enterprise.Name=="kept" && account.Enterprise.Password=="kept_password" && account.Designer.Name=="designer" &&
             account.Designer.Password=="" && item.PasswordsToEnter==PasswordHint.Designer &&
             item.LastUsed?.Year==2025 && item.BackupPlans.Any(p=>p.Name=="Мой DT") && !JsonSerializer.Serialize(from14).Contains("designer"),
@@ -130,13 +133,16 @@ static class ExchangeChecks
         var profiles=new Dictionary<Guid,object>{{other,profile}};
         var settings=Path.Combine(dir,"settings.json");
         File.WriteAllText(settings,JsonSerializer.Serialize(new{Bases=profiles,BackupScripts=new[]{
-            new{Id="B2",Name="Mirror",Format="Dt",FileNameTemplate="{IBName}_{Date}",Targets=new[]{"Slot1","Slot2"},KeepLast=5}}}));
+            new{Id="B2",Name="Mirror",Format="Dt",FileNameTemplate="{IBName}_{Date}",Targets=new[]{"Slot1","Slot2"},KeepLast=5},
+            new{Id="B3",Name="7z",Format="SevenZip",FileNameTemplate="{IBName}",Targets=new[]{"Slot1"},KeepLast=2},
+            new{Id="B4",Name="RAR",Format="Rar",FileNameTemplate="{IBName}",Targets=new[]{"Slot1"},KeepLast=2}}}));
         var sm20=new Exchange(start,doc,settings:LegacyData.Read(settings));
         var from20=sm20.ImportInto(start,sm20.Rows.ToArray(),true,vault,_=>{});
         var modern=from20.Bases.Single(x=>x.Id==other);
         Check(modern.Favorite && modern.OpenDesigner && modern.Options=="/Debug" && modern.LastUsed?.Year==2026 &&
             modern.Repository=="repo" && vault.Open(modern).Repository.Name=="storage" &&
-            modern.BackupPlans.Single().Keep==5 && modern.BackupPlans.Single().Folders.Count==2 &&
+            BackupPlan.Active(modern).Keep==5 && BackupPlan.Active(modern).Folders.Count==2 &&
+            modern.BackupPlans.Any(p=>p.Format=="7z") && modern.BackupPlans.Any(p=>p.Format=="RAR") &&
             modern.PasswordsToEnter==PasswordHint.Enterprise && !JsonSerializer.Serialize(modern).Contains("test20"),"2.0 settings including repository and scenario");
         var zipPath=Path.Combine(dir,"archive.zip");
         using(var zip=ZipFile.Open(zipPath,ZipArchiveMode.Create))

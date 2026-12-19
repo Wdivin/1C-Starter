@@ -65,6 +65,31 @@ public partial class Main
             Status.Text="Сохранено: "+d.FileName;
         }
     }
+    internal static void ArchiverSettings()
+    {
+        var paths=ArchivePaths.Read();
+        var seven=Input(paths.SevenZip);
+        var rar=Input(paths.Rar);
+        var status=Label("");
+        void Explain()
+        {
+            var tools=new ArchivePaths(seven.Text.Trim(),rar.Text.Trim());
+            string Name(string format,bool read=false)
+            {
+                try{return tools.Resolve(format,read).Exe;}
+                catch(FileNotFoundException){return "Не найден";}
+            }
+            status.Text=$"7z — {Name("7z")}\nСоздание RAR — {Name("RAR")}\nЧтение RAR — {Name("RAR",true)}";
+        }
+        seven.TextChanged+=(_,_)=>Explain();
+        rar.TextChanged+=(_,_)=>Explain();
+        Explain();
+        Dialog("Архиваторы",Stack(Label("Оставьте путь пустым для автоматического поиска. Можно указать путь относительно папки стартера."),
+            Field("7-Zip",seven,Browse(seven,"Консольный 7-Zip|7z.exe;7za.exe"),115),
+            Field("RAR",rar,Browse(rar,"Консольный RAR|Rar.exe"),115),
+            Header("Обнаруженные утилиты"),status),
+            ()=>new ArchivePaths(seven.Text.Trim(),rar.Text.Trim()).Save(),width:600);
+    }
     void Settings()
     {
         var auto=Check("Автосохранение списка перед изменениями (50 последних копий)",list.AutoSave);
@@ -85,7 +110,7 @@ public partial class Main
                 minimizeToTray=minimize.IsChecked==true;
                 Atomic(TraySetting,minimizeToTray?"on":"off");
                 Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>folder.Text.Trim(),_=>""};
-            },width:570);
+            },width:570,extra:Btn("Архиваторы…",ArchiverSettings));
     }
     async Task Update(bool manual)
     {

@@ -44,7 +44,7 @@ public partial class Main
         {
             if(!ConfigureBackup(b))return;
             var plan=BackupPlan.Active(b);
-            var accounts=plan.Format=="ZIP"?new Accounts():Credentials(b);
+            var accounts=BackupPlan.IsArchive(plan.Format)?new Accounts():Credentials(b);
             Commit(x=>x.Bases[x.Bases.FindIndex(y=>y.Id==b.Id)]=b,b.Id);
             HistoryEntry? result=null;
             await WithProgress("Резервное копирование",async p=>result=await Backup.Save(b,accounts,plan,p));
@@ -93,7 +93,7 @@ public partial class Main
             location.SelectedIndex=0;
             location.ToolTip=location.SelectedItem;
             string ext=Path.GetExtension(location.SelectedItem as string)?.ToLowerInvariant()??"";
-            action.ItemsSource=ext switch {".dt"=>new[]{create,replace},".cf"=>new[]{cfg},".zip"=>new[]{create},_=>Array.Empty<string>()};
+            action.ItemsSource=ext switch {".dt"=>new[]{create,replace},".cf"=>new[]{cfg},".zip" or ".7z" or ".rar"=>new[]{create},_=>Array.Empty<string>()};
             action.SelectedIndex=0;
             note.Text=row?.Error is {Length:>0}?row.Error:external!=null?"Выбран внешний файл.":history.Count==0?
                 "История пуста. Для копий из предыдущих версий нажмите «Из файла…».":"Для восстановления можно выбрать любой из каталогов этой копии.";
@@ -101,7 +101,7 @@ public partial class Main
         items.SelectionChanged+=(_,_)=>{external=null;Pick(items.SelectedItem as HistoryEntry);};
         location.SelectionChanged+=(_,_)=>location.ToolTip=location.SelectedItem;
         var browse=Btn("Из файла…",()=>{
-            var path=FileDialog("Выгрузки и архивы 1С|*.dt;*.cf;*.zip",Full(Backup.ActiveFolder(b)));
+            var path=FileDialog("Выгрузки и архивы 1С|*.dt;*.cf;*.zip;*.7z;*.rar",Full(Backup.ActiveFolder(b)));
             if(path==null)return;
             items.SelectedIndex=-1;
             external=path;
