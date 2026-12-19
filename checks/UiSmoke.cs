@@ -46,6 +46,10 @@ static class UiSmoke
         if(target.Text!="/Debug")throw new Exception("Cancel changed arguments");
         var snapshot=Directory.GetFiles(Paths.Snapshots).First();
         Modal(()=>main.RestorePreview(snapshot),"Восстановление списка баз");
+        var demo=Store.Read(Store.FileName).Bases.First();
+        Modal(()=>main.ConfigureBackup(demo),"Резервная копия");
+        Modal(()=>main.ChooseBackup(demo),"История и восстановление");
+        Modal(()=>main.CopySettings(demo,null),"Создать копию базы");
         main.Close();
         app.Shutdown();
     }

@@ -236,7 +236,8 @@ public partial class Main : Window
             Link(cache,"Выборочная очистка…",ClearCache);
             p.Items.Add(cache);
             Link(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
-            Link(p,"Восстановить базу…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
+            Link(p,"История и восстановление…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
+            Link(p,"Создать копию базы…",()=>Guard(()=>CopyDialog(Current,null)));
             p.Items.Add(new Separator());
             Link(p,"Свойства информационной базы…",()=>Edit(),"Alt+Enter");
         }

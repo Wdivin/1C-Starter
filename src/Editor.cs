@@ -58,9 +58,7 @@ static class Editor
             }
             loaded=true;
         }
-        var backup=Input(b.BackupDir);
-        var prefix=Input(b.Prefix);
-        var format=Combo(["DT","CF","ZIP"],b.Format);
+        var plans=new PlanEditor(b);
         var favorite=Check("В избранном",b.Favorite);
         var dbl=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
         var pages = new FrameworkElement[]{
@@ -74,9 +72,7 @@ static class Editor
             Stack(Header("Размещение информационной базы"),Field("Вариант",type),local,remote,
                 Header("Идентификатор базы"),Label(b.Id.ToString())),
             auth,
-            Stack(Header("Резервное копирование"),Field("Сценарий",format),Field("Каталог назначения",backup,Browse(backup)),
-                Field("Префикс имени",prefix),Label("DT — выгрузка базы. CF — только конфигурация. ZIP — файл 1Cv8.1CD закрытой базы."),
-                Label("Путь без буквы диска считается от папки стартера. Дата и время добавляются к имени автоматически.")),
+            plans.View,
             Stack(Header("Прочие свойства"),Field("Группа",groups),Field("Двойной щелчок",dbl),favorite)
         };
         var nav=new ListBox{Width=182,ItemsSource=new[]{"1. Сведения","2. Подключение","3. Аутентификация","4. Резервное копирование","5. Прочие свойства"},Background=ColorOf("#F1F1F1"),BorderThickness=new Thickness(0)};
@@ -101,7 +97,7 @@ static class Editor
             b.Config=config.Text; b.Description=note.Text; b.Release=release.Text;
             b.Bits=bits.Text; b.Version=version.Text.Trim(); b.Platform=exe.Text.Trim(); b.Client=mode.Text;
             b.Options=options.Text.Trim(); b.Processing=epf.Text.Trim(); b.WindowsAuth=windows.IsChecked==true; b.Repository=repo.Text.Trim();
-            b.BackupDir=backup.Text.Trim(); b.Format=format.Text; b.Prefix=prefix.Text.Trim();
+            plans.Apply(b);
             b.Favorite=favorite.IsChecked==true; b.OpenDesigner=dbl.SelectedIndex==1;
             b.Validate();
             if (b.Group.Contains("\\\\") || b.Group.Count(c=>c=='\\')>60) throw new InvalidDataException("Проверьте путь группы.");

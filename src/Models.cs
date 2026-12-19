@@ -38,6 +38,8 @@ public class Base
     public string BackupDir { get; set; } = "Backups";
     public string Prefix { get; set; } = "";
     public string Format { get; set; } = "DT";
+    public List<BackupPlan> BackupPlans { get; set; } = [];
+    public Guid? SelectedPlan { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string Address => Remote ? Server + "\\" + Catalog : Folder;
     internal string Key => Remote ? "S:" + Address.Trim() : "F:" + Path.TrimEndingDirectorySeparator(Full(Folder));

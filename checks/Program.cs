@@ -18,6 +18,7 @@ static class Tests
     static void Main(string[] args)
     {
         if (args is ["--test85"]) { Test85.Run(); return; }
+        if (args is ["--copies85"]) { Test85.CheckCopies(); return; }
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         if(args is ["--github"])
@@ -71,6 +72,7 @@ static class Tests
         var dest=Full("Restored");Directory.CreateDirectory(dest);
         Backup.Extract(file,dest);
         Assert(File.ReadAllText(Path.Combine(dest,"1Cv8.1CD"))=="test file content","zip roundtrip");
+        BackupChecks.Run(b).GetAwaiter().GetResult();
         var cache=Full(b.Id.ToString());
         Directory.CreateDirectory(cache);
         File.WriteAllText(Path.Combine(cache,"keep.pfl"),"profile");

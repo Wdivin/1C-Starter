@@ -1,7 +1,7 @@
 using System.IO.Compression;
 namespace Starter;
 
-static class Backup
+static partial class Backup
 {
     public static string Destination(Base b)
     {
@@ -9,7 +9,7 @@ static class Backup
         foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c,'_');
         return Path.Combine(Full(b.BackupDir),$"{name}_{DateTime.Now:yyyyMMdd_HHmmss_fff}."+b.Format.ToLowerInvariant());
     }
-    public static async Task Run(Base b, Accounts accounts, string path, bool restore)
+    public static async Task Run(Base b, Accounts accounts, string path, bool restore, IProgress<BackupStep>? progress=null)
     {
         string format = Path.GetExtension(path).ToLowerInvariant();
         if (restore && !File.Exists(path)) throw new FileNotFoundException(path);
@@ -22,7 +22,7 @@ static class Backup
             if (format==".zip")
             {
                 if (restore || b.Remote) throw new InvalidOperationException("ZIP предназначен для копирования файловой базы.");
-                await Task.Run(()=>Zip(Full(b.Folder),temp));
+                await Task.Run(()=>Zip(Full(b.Folder),temp,progress));
             }
             else
             {
@@ -33,11 +33,8 @@ static class Backup
                     (false,".cf") => "/DumpCfg", _ => "/DumpIB"
                 };
                 var info = Launch.Build(b,accounts,true,operation,restore ? path : temp,log);
-                using var process = Process.Start(info) ?? throw new IOException("Не удалось запустить Конфигуратор.");
-                await process.WaitForExitAsync();
-                if (process.ExitCode!=0 || (!restore && !File.Exists(temp)))
-                    throw new IOException($"Ошибка Конфигуратора ({process.ExitCode}). Проверьте журнал, если он создан:\n{log}");
-                try { File.Delete(log); } catch (IOException) { }
+                await RunDesigner(info,log);
+                if(!restore && !File.Exists(temp))throw new IOException("Конфигуратор не создал файл выгрузки.");
             }
             if (!restore)
             {
@@ -47,14 +44,36 @@ static class Backup
         }
         finally { if (!restore) File.Delete(temp); }
     }
-    static void Zip(string folder,string path)
+    static async Task RunDesigner(ProcessStartInfo info,string log)
+    {
+        info.WindowStyle=ProcessWindowStyle.Hidden;
+        using var process=Process.Start(info)??throw new IOException("Не удалось запустить 1С.");
+        await process.WaitForExitAsync();
+        if(process.ExitCode!=0)throw new IOException($"Ошибка 1С ({process.ExitCode}). Журнал, если он создан:\n{log}");
+        try { File.Delete(log); } catch (IOException) { }
+    }
+    static void Transfer(Stream input,Stream output,long size,string stage,IProgress<BackupStep>? progress)
+    {
+        byte[] buffer=new byte[1024*1024];
+        int n,percent=-1;
+        long done=0;
+        while((n=input.Read(buffer))>0)
+        {
+            output.Write(buffer,0,n);
+            done+=n;
+            int next=(int)(100d*done/Math.Max(1,size));
+            if(next!=percent) progress?.Report(new(stage,percent=next));
+        }
+        if(done!=size || done==0)throw new IOException("Размер записанных данных не совпал с исходным.");
+    }
+    static void Zip(string folder,string path,IProgress<BackupStep>? progress)
     {
         using var db = File.Open(Path.Combine(folder,"1Cv8.1CD"), FileMode.Open,FileAccess.Read,FileShare.None);
         using var zip = ZipFile.Open(path,ZipArchiveMode.Create);
         using var stream = zip.CreateEntry("1Cv8.1CD",CompressionLevel.Fastest).Open();
-        db.CopyTo(stream);
+        Transfer(db,stream,db.Length,"Архивация базы",progress);
     }
-    public static void Extract(string path,string folder)
+    public static void Extract(string path,string folder,IProgress<BackupStep>? progress=null)
     {
         if (Directory.EnumerateFileSystemEntries(folder).Any()) throw new IOException("Нужна пустая папка для восстановления.");
         using var zip = ZipFile.OpenRead(path);
@@ -63,7 +82,9 @@ static class Backup
         var temp = Path.Combine(folder,Guid.NewGuid()+".partial");
         try
         {
-            entry.ExtractToFile(temp);
+            using(var input=entry.Open())
+            using(var output=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                Transfer(input,output,entry.Length,"Распаковка базы",progress);
             File.Move(temp,Path.Combine(folder,"1Cv8.1CD"));
         }
         finally { File.Delete(temp); }

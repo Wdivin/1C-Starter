@@ -48,11 +48,8 @@ static class Launch
         }
         finally { LocalFree(p); }
     }
-    public static ProcessStartInfo Build(Base b, Accounts a, bool designer, string? operation=null, string? file=null, string? log=null)
+    public static string Resolve(Base b,bool designer)
     {
-        b.Validate();
-        if (!b.Remote && !File.Exists(Path.Combine(Full(b.Folder),"1Cv8.1CD")))
-            throw new FileNotFoundException("Нет файла 1Cv8.1CD в каталоге "+Full(b.Folder));
         bool thin = !designer && b.Client=="Тонкий клиент";
         string exe = thin ? "1cv8c.exe" : "1cv8.exe";
         string path;
@@ -70,7 +67,15 @@ static class Launch
         }
         if (!File.Exists(path) || !Regex.IsMatch(Path.GetFileName(path), @"^1cv8c?\.exe$", RegexOptions.IgnoreCase))
             throw new FileNotFoundException("Не найден клиент 1С: "+path);
-        var info = new ProcessStartInfo(path){ UseShellExecute=false, WorkingDirectory=Root };
+        return path;
+    }
+
+    public static ProcessStartInfo Build(Base b, Accounts a, bool designer, string? operation=null, string? file=null, string? log=null)
+    {
+        b.Validate();
+        if (!b.Remote && !File.Exists(Path.Combine(Full(b.Folder),"1Cv8.1CD")))
+            throw new FileNotFoundException("Нет файла 1Cv8.1CD в каталоге "+Full(b.Folder));
+        var info = new ProcessStartInfo(Resolve(b,designer)){ UseShellExecute=false, WorkingDirectory=Root };
         void Add(params string[] args) { foreach (var x in args) info.ArgumentList.Add(x); }
         Add(designer?"DESIGNER":"ENTERPRISE", b.Remote?"/S":"/F", b.Remote ? b.Address : Full(b.Folder));
         var login = designer?a.Designer:a.Enterprise;

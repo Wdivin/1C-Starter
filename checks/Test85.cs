@@ -45,6 +45,72 @@ static class Test85
         Console.WriteLine($"Starter PID {gui.Id}: {gui.MainWindowTitle}");
     }
 
+    public static void CheckCopies()
+    {
+        Root=Path.Combine(AppContext.BaseDirectory,"copy85-"+Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Root);
+        var source=new Base{Name="Проверка 8.5",Folder="Тест 85",Version="8.5",Bits="x64"};
+        Directory.CreateDirectory(Full(source.Folder));
+        var progress=new Steps();
+        Backup.CreateEmpty(source,progress).GetAwaiter().GetResult();
+        var seed=Full("Seed");
+        GetConfig(source,seed);
+        var cfg=Path.Combine(seed,"Configuration.xml");
+        var xml=XDocument.Load(cfg);
+        string marker=Guid.NewGuid().ToString("N");
+        xml.Descendants().First(x=>x.Name.LocalName=="Comment").Value=marker;
+        xml.Descendants().First(x=>x.Name.LocalName=="Name").Value="КопияСтартера03";
+        xml.Save(cfg);
+        var load=Launch.Build(source,new(),true);
+        load.ArgumentList.Add("/LoadConfigFromFiles");
+        load.ArgumentList.Add(seed);
+        Batch(load,Full("Load.log"));
+        var update=Launch.Build(source,new(),true);
+        update.ArgumentList.Add("/UpdateDBCfg");
+        Batch(update,Full("Update.log"));
+        var library=new Library{Bases=[source]};
+        Store.Save(library);
+        var copy=Backup.NewBase(source,"Новая база","Новая база","Копии");
+        Backup.CreateCopy(source,new(),copy,null,progress).GetAwaiter().GetResult();
+        if(GetConfig(copy,Full("Check1"))!=marker)throw new IOException("First copy marker missing.");
+        library.Bases.Add(copy);
+        Store.Save(library);
+        if(Store.Read(Store.FileName).Bases.Last().Id!=copy.Id)throw new IOException("Registration failed.");
+        var plan=new BackupPlan {Name="Полный",Folders=["Backups","Папка 2","Mirror"],Keep=2};
+        var saved=Backup.Save(source,new(),plan,progress).GetAwaiter().GetResult();
+        var path=Backup.Verified(saved.Files[1]);
+        var restored=Backup.NewBase(source,"Из истории","FromHistory","Копии");
+        Backup.CreateCopy(source,new(),restored,path,progress).GetAwaiter().GetResult();
+        if(GetConfig(restored,Full("Check2"))!=marker)throw new IOException("Second copy marker missing.");
+        var safety=Backup.Save(restored,new(),Backup.Special(restored,"Перед восстановлением"),progress,"Страховочная").GetAwaiter().GetResult();
+        Backup.Verified(safety.Files.Single());
+        Backup.Run(restored,new(),path,true).GetAwaiter().GetResult();
+        if(GetConfig(source,Full("Check3"))!=marker || GetConfig(restored,Full("Check4"))!=marker)
+            throw new IOException("Marker missing.");
+        plan.Format="CF";
+        var cf=Backup.Save(source,new(),plan,progress).GetAwaiter().GetResult();
+        Backup.Verified(cf.Files[2]);
+        Console.WriteLine("PASS: 8.5 DT, CF, 3 locations, new copy, history restore, safety and original marker");
+        using var client=Process.Start(Launch.Build(copy,new(),false))!;
+        for(int i=0;i<60;i++)
+        {
+            Thread.Sleep(500);
+            client.Refresh();
+            if(client.HasExited)break;
+            if(client.MainWindowTitle.Contains("КопияСтартера03"))
+            {
+                Console.WriteLine($"PASS: {client.MainWindowTitle}");
+                client.CloseMainWindow();
+                return;
+            }
+        }
+        throw new IOException("Did not see the expected test client.");
+    }
+    sealed class Steps:IProgress<BackupStep>
+    {
+        public void Report(BackupStep step){if(step.Percent==null)Console.WriteLine(step.Title);}
+    }
+
     public static void Run()
     {
         Root=Path.GetFullPath(@"..\..\..\..\Portable",AppContext.BaseDirectory);
