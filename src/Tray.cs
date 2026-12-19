@@ -70,6 +70,11 @@ public partial class Main
                 }
                 item.DropDownItems.Add("1С:Предприятие",null,(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(false))));
                 item.DropDownItems.Add("Конфигуратор",null,(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(true))));
+                if(b.Cipher!=null)
+                    item.DropDownItems.Add("Выбрать пользователя…",null,(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>{
+                        ShowFromTray();
+                        ChooseUser(b);
+                    })));
                 section.DropDownItems.Add(item);
             }
         }

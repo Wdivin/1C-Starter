@@ -3,6 +3,8 @@ namespace Starter;
 static class Cache
 {
     internal record Target(Guid Id,string Path,bool Local);
+    internal static bool Matches(Target target,HashSet<Guid>? selected,bool local,bool roaming)=>
+        (selected==null || selected.Contains(target.Id)) && (target.Local?local:roaming);
     internal record Size(long Bytes,long Profiles,int Skipped);
     public static string Format(long bytes)=>bytes switch
     {
@@ -81,12 +83,14 @@ public partial class Main
     async Task CacheDialog(bool local,bool roaming,bool quick)
     {
         var selected=quick?Current:Selected;
+        var ids=Multiple?Picked().Select(b=>b.Id).ToHashSet():null;
+        if(ids?.Count==0)return;
         var lookup=list.Bases.ToDictionary(x=>x.Id);
         var rows=new List<CacheRow>();
         await Work("Подсчёт размера кеша…",()=>Task.Run(()=>{
             foreach(var d in Cache.Find())
             {
-                if(quick && (d.Id!=selected!.Id || !(d.Local?local:roaming)))continue;
+                if(!Cache.Matches(d,ids,local,roaming) || quick && d.Id!=selected!.Id)continue;
                 rows.Add(new(d,Cache.Measure(d.Path),lookup.GetValueOrDefault(d.Id)));
             }
         }));
@@ -98,6 +102,7 @@ public partial class Main
         {
             const string current="Выбранная база",known="Все базы списка",other="Нет в списке";
             var scope=Combo(selected==null?[known,other]:[current,known,other],selected==null?known:current);
+            if(ids!=null)scope.SelectedIndex=0;
             var program=Check("Программный (Local)",true);
             var user=Check("Пользовательский (Roaming)",true);
             var protect=Check("Сохранить профили (.pfl)",true);
@@ -117,6 +122,7 @@ public partial class Main
                 panel.Children.Clear();
                 var value=scope.SelectedItem as string;
                 notice.Text=value==other?"Эти ID могут принадлежать другим базам. Отметьте нужные каталоги вручную.":selected!=null && value==current?selected.Name:"Текущий пользователь Windows — "+Environment.UserName;
+                if(ids!=null)notice.Text=$"Выбрано баз: {ids.Count}. С кешем: {rows.Select(x=>x.Target.Id).Distinct().Count()}.";
                 foreach(var row in rows.OrderBy(x=>x.Item?.Name).ThenBy(x=>x.Target.Id))
                 {
                     var t=row.Target;
@@ -143,7 +149,7 @@ public partial class Main
             protect.Click+=(_,_)=>CountBytes();
             Display();
             var body=new DockPanel();
-            var top=Stack(Field("Область очистки",scope),Row(program,user),notice);
+            var top=Stack(ids==null?Field("Область очистки",scope):Header("Только выбранные базы"),Row(program,user),notice);
             var foot=Stack(protect,total);
             DockPanel.SetDock(top,Dock.Top);
             DockPanel.SetDock(foot,Dock.Bottom);

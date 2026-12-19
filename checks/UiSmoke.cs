@@ -64,12 +64,29 @@ static class UiSmoke
         var snapshot=Directory.GetFiles(Paths.Snapshots).First();
         Modal(()=>main.RestorePreview(snapshot),"Восстановление списка баз");
         var demo=Store.Read(Store.FileName).Bases.First();
+        Modal(()=>Main.SelectUser(demo,[new UserProfile{Label="Первый"},new UserProfile{Label="Второй"}]),"Запуск от имени пользователя");
         var exchange=new Exchange(new Library(),V8List.Open(Paths.Full("test.v8i")));
         Modal(()=>Main.SelectChanges(exchange,"Обмен с 1С","test.v8i",false,out _),"Обмен с 1С");
         Modal(()=>Main.ChooseIntegrityMode(demo,new IntegrityTarget("1Cv8.1CD","chdbfl.exe","8.5"),2048),"Проверка целостности");
         Modal(()=>main.ConfigureBackup(demo),"Резервная копия");
         Modal(()=>main.ChooseBackup(demo),"История и восстановление");
         Modal(()=>main.CopySettings(demo,null),"Создать копию базы");
+        var entries=main.Bases.Items.Cast<Entry>().Where(x=>x.Item!=null).ToArray();
+        main.Bases.SelectedItem=entries[0];
+        main.SelectRange(entries[1],false);
+        if(main.Picked().Length!=2)throw new Exception("Wrong range");
+        main.SetSelection([entries[0].Item!.Id,entries[2].Item!.Id]);
+        if(main.Bases.ContextMenu!.Items.OfType<MenuItem>().Any(x=>x.Header.ToString()!.Contains("Убрать из списка")))
+            throw new Exception("Bulk removal available");
+        Modal(()=>InvokeMenu("Переместить в группу…"),"Перемещение баз");
+        Modal(()=>InvokeMenu("Назначить версию…"),"Версия платформы");
+        main.MoveMany(main.Picked(),"Групповой тест");
+        InvokeMenu("Добавить в избранное");
+        var after=Store.Read(Store.FileName);
+        if(after.Bases.Count(x=>x.Group=="Групповой тест" && x.Favorite)!=2 ||
+            main.Picked().Length!=2 || !Directory.GetFiles(Paths.Snapshots,"*До групповой операции*").Any())
+            throw new Exception("Lost selection or pre-operation snapshot");
+        Console.WriteLine("OK  batch selection, context actions and snapshots");
         main.Close();
         app.Shutdown();
     }

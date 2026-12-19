@@ -5,11 +5,60 @@ public class Login
     public string Name { get; set; } = "";
     public string Password { get; set; } = "";
 }
-public class Accounts
+public class UserProfile
 {
+    public string Label { get; set; } = "";
+    public bool Windows { get; set; }
+    public PasswordHint Pending { get; set; }
     public Login Enterprise { get; set; } = new();
     public Login Designer { get; set; } = new();
     public Login Repository { get; set; } = new();
+
+    internal IEnumerable<Login> Logins=>[Enterprise,Designer,Repository];
+    internal bool Empty=>!Windows && Label=="" && Logins.All(x=>x.Name=="" && x.Password=="");
+    internal string Caption=>Label!=""?Label:Windows?"Windows":
+        Logins.FirstOrDefault(x=>x.Name!="")?.Name??"Вход через 1С";
+    internal void Validate()
+    {
+        if(Logins.Any(x=>x.Password!="" && string.IsNullOrWhiteSpace(x.Name)))
+            throw new InvalidDataException($"«{Caption}» — укажите логин для введённого пароля.");
+    }
+}
+
+// Preserve the 0.5.2 JSON fields for the default account. All profiles are inside Cipher.
+public sealed class Accounts : UserProfile
+{
+    public List<UserProfile> Others { get; set; } = [];
+
+    internal List<UserProfile> Profiles()
+    {
+        var profiles=new List<UserProfile>{new(){Label=Label,Windows=Windows,Pending=Pending,
+            Enterprise=Enterprise,Designer=Designer,Repository=Repository}};
+        profiles.AddRange(Others);
+        return profiles;
+    }
+
+    internal static Accounts Pack(IReadOnlyList<UserProfile> profiles,int primary)
+    {
+        var user=profiles[primary];
+        return new Accounts{Label=user.Label,Windows=user.Windows,Pending=user.Pending,
+            Enterprise=user.Enterprise,Designer=user.Designer,Repository=user.Repository,
+            Others=profiles.Where((_,i)=>i!=primary).ToList()};
+    }
+
+    internal static ProcessStartInfo StartAs(Base b,UserProfile profile,bool designer)
+    {
+        var session=Clone(b);
+        session.WindowsAuth=profile.Windows;
+        return Launch.Build(session,Pack([profile],0),designer);
+    }
+
+    internal void SaveTo(Base b,Vault vault)
+    {
+        b.WindowsAuth=Windows;
+        b.PasswordsToEnter=Pending;
+        vault.Seal(b,this);
+    }
 }
 public class Base
 {
@@ -89,7 +138,7 @@ static class Store
         return list;
     }
     public static string Snapshot(string label) => Path.Combine(Snapshots, $"{DateTime.Now:yyyy-MM-dd HH-mm-ss-fff} {label} {Guid.NewGuid().ToString("N")[..5]}.json");
-    public static void Save(Library list, bool force = false, bool historyOnly = false)
+    public static void Save(Library list, bool force = false, bool historyOnly = false,string? reason=null)
     {
         list.Validate();
         string content = JsonSerializer.Serialize(list, Json);
@@ -97,7 +146,7 @@ static class Store
         {
             string old = File.ReadAllText(FileName);
             if (content == old) return;
-            Atomic(Snapshot(force ? "Перед восстановлением" : "Авто"), old);
+            Atomic(Snapshot(reason??(force ? "Перед восстановлением" : "Авто")), old);
         }
         Atomic(FileName, content);
         if (Directory.Exists(Snapshots))
@@ -160,7 +209,13 @@ sealed class Vault : IDisposable
         try { return Encoding.UTF8.GetString(plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
-    public Accounts Open(Base b) => b.Cipher == null ? new() : JsonSerializer.Deserialize<Accounts>(Decrypt(key!, b.Id, b.Cipher))!;
+    public Accounts Open(Base b)
+    {
+        var active=b.Cipher==null?new Accounts():JsonSerializer.Deserialize<Accounts>(Decrypt(key!,b.Id,b.Cipher))!;
+        active.Windows=b.WindowsAuth;
+        active.Pending=b.PasswordsToEnter;
+        return active;
+    }
     public void Seal(Base b, Accounts a) => b.Cipher = Encrypt(key!, b.Id, JsonSerializer.Serialize(a));
     public void Dispose() { if (key != null) CryptographicOperations.ZeroMemory(key); key = null; }
 }

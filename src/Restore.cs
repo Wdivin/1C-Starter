@@ -46,8 +46,14 @@ static class Snapshot
             var item=Clone(b);
             int at=result.Bases.FindIndex(x=>x.Id==b.Id);
             if(!includeAccounts)
-                item.Cipher=at>=0 && string.Equals(result.Bases[at].Key,b.Key,StringComparison.OrdinalIgnoreCase)
-                    ?result.Bases[at].Cipher:null;
+            {
+                var existing=at>=0 && string.Equals(result.Bases[at].Key,b.Key,StringComparison.OrdinalIgnoreCase)
+                    ?result.Bases[at]:null;
+                item.Cipher=existing?.Cipher;
+                item.WindowsAuth=existing?.WindowsAuth??false;
+                item.PasswordsToEnter=existing?.PasswordsToEnter??PasswordHint.None;
+                if(existing!=null)item.Repository=existing.Repository;
+            }
             else if(convert && b.Cipher!=null) to.Seal(item,from.Open(b));
             if(at<0)result.Bases.Add(item);
             else result.Bases[at]=item;

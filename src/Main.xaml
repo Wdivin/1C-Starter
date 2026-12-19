@@ -31,7 +31,7 @@
   </DockPanel>
   <StackPanel x:Name="Side" DockPanel.Dock="Right" Width="157" Margin="7,0,0,0"/>
   <Grid>
-   <ListView x:Name="Bases" SelectionMode="Single" BorderBrush="#B8BEC2" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+   <ListView x:Name="Bases" SelectionMode="Extended" BorderBrush="#B8BEC2" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
      ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
     <ListView.ItemContainerStyle>
      <Style TargetType="ListViewItem">

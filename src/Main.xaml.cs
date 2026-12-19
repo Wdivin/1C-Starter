@@ -31,8 +31,8 @@ public partial class Main : Window
     readonly HashSet<string> closed=new(StringComparer.OrdinalIgnoreCase);
     int tab;
     bool busy;
-    Base? Selected => (Bases.SelectedItem as Entry)?.Item;
-    string Group => (Bases.SelectedItem as Entry)?.Group??"";
+    Base? Selected => Multiple?null:(Bases.SelectedItem as Entry)?.Item;
+    string Group => Multiple?"":(Bases.SelectedItem as Entry)?.Group??"";
     Base Current => Selected ?? throw new InvalidOperationException("Выберите информационную базу.");
     public Main(Library library)
     {
@@ -47,9 +47,10 @@ public partial class Main : Window
         Branch.SelectionChanged+=(_,_)=>Refresh();
         Reset.Click+=(_,_)=>Search.Clear();
         Exit.Click+=(_,_)=>Close();
-        Bases.SelectionChanged+=(_,_)=>ShowAddress();
-        Bases.MouseDoubleClick+=(_,e)=>{if (AtRow(e)!=null) Run(Open);};
-        Bases.PreviewMouseRightButtonDown+=(_,e)=>{if(AtRow(e) is ListViewItem row) row.IsSelected=true;};
+        Bases.MouseDoubleClick+=(_,e)=>{if (!Multiple && Keyboard.Modifiers==ModifierKeys.None && AtRow(e)!=null) Run(Open);};
+        Bases.PreviewMouseRightButtonDown+=(_,e)=>{
+            if(AtRow(e) is ListViewItem row && !row.IsSelected)Bases.SelectedItem=row.Content;
+        };
         PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
         Closing+=(_,e)=>{ if(busy){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
         Loaded+=(_,_)=>{Refresh(); Bases.Focus(); Guard(()=>Update(false));};
@@ -58,6 +59,13 @@ public partial class Main : Window
     ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;
     void ShowAddress()
     {
+        if(Multiple)
+        {
+            Location.Text=$"Выбрано баз: {Picked().Length}";
+            Location.ToolTip=null;
+            Status.Text="Правая кнопка — действия с выбранными базами   •   Esc — снять выделение";
+            return;
+        }
         Location.Text=Selected?.Address??Group;
         Location.ToolTip=Location.Text;
         string role=Bases.SelectedItem is Entry row && row.Kind!=BaseKind.Unspecified?row.Kind.Title()+"   •   ":"";
@@ -65,6 +73,7 @@ public partial class Main : Window
     }
     void Refresh(Guid? select=null)
     {
+        var picked=select==null && Multiple?Picked().Select(b=>b.Id).ToArray():[];
         select??=Selected?.Id;
         var input=list.Bases.AsEnumerable();
         if (tab==1) input=input.Where(x=>x.Favorite);
@@ -97,7 +106,9 @@ public partial class Main : Window
         }
         else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0,Kind:x.Effective(protectedKeys),Verified:configs.Get(x)?.Info)));
         Bases.ItemsSource=rows;
-        Bases.SelectedItem=rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
+        if(picked.Length>0)SetSelection(picked);
+        if(Bases.SelectedItems.Count==0)
+            Bases.SelectedItem=rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
         if(Bases.SelectedItem!=null) Bases.ScrollIntoView(Bases.SelectedItem);
         Empty.Text=rows.Count>0?"":term!=""?"Совпадений нет":tab==1?"Нет избранных баз":tab==2?"История пуста":"Добавьте базу или выполните поиск на диске";
         Count.Text=$"Баз: {items.Count} из {list.Bases.Count}";
@@ -144,6 +155,7 @@ public partial class Main : Window
     }
     void Remove()
     {
+        if(Multiple)return;
         if(Selected is {} b)
         {
             if(Protection.Allow(list,b,"Убрать запись из списка") && Ask($"Убрать «{b.Name}» из списка? Данные базы останутся на месте."))
@@ -159,6 +171,7 @@ public partial class Main : Window
     }
     void Star()
     {
+        if(Multiple){FavoritePicked(Picked().Any(x=>!x.Favorite));return;}
         var b=Current;
         Commit(x=>x.Bases.Single(y=>y.Id==b.Id).Favorite=!b.Favorite);
     }
@@ -206,7 +219,19 @@ public partial class Main : Window
             e.Handled=true;
             return;
         }
-        if(m==ModifierKeys.Control && k==Key.F){Search.Focus();Search.SelectAll();}
+        if(m==ModifierKeys.Control && k==Key.A && Bases.IsKeyboardFocusWithin)
+            SetSelection(Bases.Items.OfType<Entry>().Where(x=>x.Item!=null).Select(x=>x.Item!.Id));
+        else if(m==ModifierKeys.Control && k==Key.F){Search.Focus();Search.SelectAll();}
+        else if(Multiple && m==ModifierKeys.Control && k==Key.G)MovePicked();
+        else if(Multiple && m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.V)VersionPicked();
+        else if(Multiple && k==Key.Escape)CollapseSelection();
+        else if(Multiple && (k is Key.Enter or Key.F2 || k==Key.Delete && !Search.IsKeyboardFocusWithin ||
+            m==ModifierKeys.Control && k is Key.I or Key.U || m==(ModifierKeys.Control|ModifierKeys.Shift) && k is Key.F5 or Key.F7))
+        {
+            e.Handled=true;
+            return;
+        }
+        else if(m==ModifierKeys.Control && k==Key.U) ChooseUser(Current);
         else if(m==ModifierKeys.Control && k==Key.I) ShowInfo(Current);
         else if(m==ModifierKeys.Alt && k==Key.Enter) Edit();
         else if(m==ModifierKeys.Control && k==Key.Enter) Start(true);
@@ -247,6 +272,7 @@ public partial class Main : Window
         {
             Link(p,"1С:Предприятие",()=>Start(false),"Enter");
             Link(p,"Конфигуратор",()=>Start(true),"Ctrl+Enter");
+            Link(p,"Выбрать пользователя…",()=>ChooseUser(Current),"Ctrl+U");
             var once=new MenuItem{Header="Разовый запуск"};
             Link(once,"Другой пользователь…",()=>LaunchOnce(true),"Shift+Enter");
             Link(once,"С параметрами…",()=>LaunchOnce(false),"Ctrl+Shift+Enter");
@@ -276,6 +302,7 @@ public partial class Main : Window
             Link(p,"Свойства информационной базы…",()=>Edit(),"Alt+Enter");
         }
         var files=Menu("Список баз");
+        InitBatch(bases,context);
         Link(files,"Настроить колонки…",EditColumns);
         files.Items.Add(new Separator());
         Link(files,"Найти базы на диске…",()=>Guard(Scan));
@@ -298,24 +325,25 @@ public partial class Main : Window
         Link(service,"Проверить обновления…",()=>Guard(()=>Update(true)));
         Link(service,"Настройки…",Settings);
 
-        void Tool(string icon,string tip,Action action,string color="#366A94")
+        void Tool(string icon,string tip,Action action,string color="#366A94",bool single=false)
         {
             var btn=Btn(icon,action,tip);
             btn.FontFamily=new FontFamily("Segoe MDL2 Assets");btn.FontSize=15;btn.Padding=new Thickness(6,5,6,5);
             btn.Background=btn.BorderBrush=Brushes.Transparent;btn.Foreground=ColorOf(color);
             Tools.Children.Add(btn);
+            if(single)singleActions.Add(btn);
         }
         Tool("\uE710","Добавить базу (Ins)",()=>Edit(true),"#298056");
         Tool("\uE8F4","Создать группу",AddGroup,"#99680D");
-        Tool("\uE70F","Свойства (Alt+Enter)",()=>Edit());
-        Tool("\uE74D","Убрать из списка (Del)",Remove,"#AA4338");
+        Tool("\uE70F","Свойства (Alt+Enter)",()=>Edit(),single:true);
+        Tool("\uE74D","Убрать из списка (Del)",Remove,"#AA4338",true);
         Tool("\uE735","Избранное (Ctrl+D)",Star,"#B97C0A");
         Tool("\uE721","Найти базы на диске",()=>Guard(Scan));
         Tool("\uE74E","Сохранить список (Ctrl+S)",SaveCopy);
         Tool("\uE777","Восстановить список (Ctrl+R)",RestoreList);
         Tool("\uE713","Настройки",Settings);
 
-        void SideButton(string icon,string text,Action action,string color="#356992")
+        void SideButton(string icon,string text,Action action,string color="#356992",bool batch=false)
         {
             var b=Btn("",action);
             var glyph=Label(icon);
@@ -323,12 +351,13 @@ public partial class Main : Window
             b.Content=Row(glyph,Label(text));
             b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(4,3,4,3);
             Side.Children.Add(b);
+            if(!batch)singleActions.Add(b);
         }
         SideButton("\uE768","1С:Предприятие",()=>Start(false),"#237C43");
         SideButton("\uE90F","Конфигуратор",()=>Start(true),"#BA621D");
         Side.Children.Add(new Separator{Margin=new Thickness(4,9,4,9)});
         SideButton("\uE70F","Свойства",()=>Edit());
-        SideButton("\uE75C","Очистить кеш",ClearCache);
+        SideButton("\uE75C","Очистить кеш",ClearCache,batch:true);
         SideButton("\uE896","Сделать копию",()=>Guard(()=>BackupDialog(false)));
         SideButton("\uE777","Восстановить",()=>Guard(()=>BackupDialog(true)));
         foreach(string caption in new[]{"Все базы","Избранное","История"})

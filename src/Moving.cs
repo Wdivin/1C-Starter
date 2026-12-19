@@ -57,7 +57,7 @@ public partial class Main
             var hit=inside && !root?VisualTreeHelper.HitTest(Bases,p)?.VisualHit:null;
             var row=hit==null?null:ItemsControl.ContainerFromElement(Bases,hit) as ListViewItem;
             string? group=root?"":row?.Content is Entry {Item:null} g?g.Group:null;
-            if(string.Equals(group,Selected?.Group,StringComparison.OrdinalIgnoreCase))group=null;
+            if(group!=null && Picked().All(b=>b.Group.Equals(group,StringComparison.OrdinalIgnoreCase)))group=null;
             Mark(group!=null?row:null,root && group!=null);
             if(scrolling && row!=null && Environment.TickCount64-lastScroll>220)
             {
@@ -75,10 +75,23 @@ public partial class Main
 
         // Keep selection on the source instead of allowing ListView to select rows under the pointer.
         Bases.PreviewMouseDown+=(_,e)=>{
-            if(e.ChangedButton!=MouseButton.Left || e.ClickCount!=1 || tab!=0 ||
-                !string.IsNullOrWhiteSpace(Search.Text) || AtRow(e) is not {Content:Entry {Item:{} b}} row)return;
+            if(e.ChangedButton!=MouseButton.Left || e.ClickCount!=1 ||
+                AtRow(e) is not {Content:Entry {Item:{} b} entry} row)return;
+            bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            {
+                SelectRange(entry,ctrl);
+                row.Focus();e.Handled=true;return;
+            }
+            rangeStart=b.Id;
+            if(ctrl)
+            {
+                row.IsSelected=!row.IsSelected;
+                row.Focus();e.Handled=true;return;
+            }
+            if(tab!=0 || !string.IsNullOrWhiteSpace(Search.Text))return;
             origin=e.GetPosition(Bases);
-            row.IsSelected=true;
+            if(!row.IsSelected)Bases.SelectedItem=entry;
             row.Focus();
             if(!Bases.CaptureMouse())return;
             pressed=b.Id;
@@ -104,7 +117,9 @@ public partial class Main
             var point=e.GetPosition(Bases);
             string? destination=Moved(point)?Destination(point,false):null;
             ResetMove();
-            if(destination!=null && Selected?.Id==id)Run(()=>MoveInTree(id,destination));
+            if(destination!=null && Multiple)Run(()=>MoveMany(Picked(),destination));
+            else if(destination!=null && Selected?.Id==id)Run(()=>MoveInTree(id,destination));
+            else if(!Moved(point) && Multiple)SetSelection([id]);
         };
     }
 }

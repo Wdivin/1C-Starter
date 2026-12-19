@@ -98,6 +98,7 @@ static class Tests
         IntegrityChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
+        UserBatchChecks.Run(snapshot);
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";
         snapshot.Bases[0].Kind=BaseKind.Production;
