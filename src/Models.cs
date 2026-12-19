@@ -30,6 +30,7 @@ public class Base
     public string Description { get; set; } = "";
     public string Config { get; set; } = "";
     public string Release { get; set; } = "";
+    public bool InheritedConfiguration { get; set; }
     public string Repository { get; set; } = "";
     public string? Cipher { get; set; }
     public bool WindowsAuth { get; set; }

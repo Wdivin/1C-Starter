@@ -1,5 +1,5 @@
 namespace Starter;
-record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=BaseKind.Unspecified)
+record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=BaseKind.Unspecified,ConfigInfo? Verified=null)
 {
     public FileDetails Stats { get; }=new(Item);
     public string? Mark=>Kind switch
@@ -11,8 +11,8 @@ record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=B
     public Brush MarkInk=>Kind==BaseKind.Production?ColorOf("#965313"):ColorOf("#236C88");
     public string Name => Item?.Name ?? (Closed?"▸  ":"▾  ")+Group.Split('\\').Last();
     public string Version => Item?.Version??"";
-    public string Config => Item?.Config??"";
-    public string Release => Item?.Release??"";
+    public string Config => Verified?.Name??Item?.Config??"";
+    public string Release => Verified?.Version??Item?.Release??"";
     public string Note => Item?.Description??"";
     public string Address => Item?.Address??"";
     public string Hint => Item==null ? Group : string.Join("\n",new[]{Name,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
@@ -52,8 +52,8 @@ public partial class Main : Window
         Bases.PreviewMouseRightButtonDown+=(_,e)=>{if(AtRow(e) is ListViewItem row) row.IsSelected=true;};
         PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
         Closing+=(_,e)=>{ if(busy){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
-        Closed+=(_,_)=>vault.Dispose();
         Loaded+=(_,_)=>{Refresh(); Bases.Focus(); Guard(()=>Update(false));};
+        InitChecks();
     }
     ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;
     void ShowAddress()
@@ -71,7 +71,8 @@ public partial class Main : Window
         if (tab==2) input=input.Where(x=>x.LastUsed!=null).OrderByDescending(x=>x.LastUsed);
         if (Branch.SelectedIndex>0) input=input.Where(x=>x.Version.StartsWith(Branch.SelectedIndex==2 ? "8.5":"8.3"));
         string term=Search.Text.Trim();
-        var items=input.Where(x=>string.Join(" ",x.Name,x.Group,x.Description,x.Address,x.Config,x.Release,x.Version).Contains(term,StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var items=input.Where(x=>term=="" || string.Join(" ",x.Name,x.Group,x.Description,x.Address,x.Config,x.Release,x.Version,
+            configs.Get(x)?.Info?.Name,configs.Get(x)?.Info?.Version).Contains(term,StringComparison.CurrentCultureIgnoreCase)).ToList();
         var rows=new List<Entry>();
         var protectedKeys=Protection.ProtectedKeys(list);
         if(tab==0 && term=="")
@@ -90,11 +91,11 @@ public partial class Main : Window
                     if(!hide) Tree(g+"\\",depth+1);
                 }
                 foreach(var b in items.Where(x=>string.Equals(x.Group,path.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
-                    rows.Add(new(b,b.Group,depth,Kind:b.Effective(protectedKeys)));
+                    rows.Add(new(b,b.Group,depth,Kind:b.Effective(protectedKeys),Verified:configs.Get(b)?.Info));
             }
             Tree("",0);
         }
-        else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0,Kind:x.Effective(protectedKeys))));
+        else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0,Kind:x.Effective(protectedKeys),Verified:configs.Get(x)?.Info)));
         Bases.ItemsSource=rows;
         Bases.SelectedItem=rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
         if(Bases.SelectedItem!=null) Bases.ScrollIntoView(Bases.SelectedItem);
@@ -121,8 +122,11 @@ public partial class Main : Window
             if (!Editor.Edit(copy,vault,b)) return;
             if(add) copy.Bases.Add(b); else copy.Bases[copy.Bases.FindIndex(x=>x.Id==b.Id)]=b;
             if(!Protection.AllowChanges(list,copy))return;
+            var previous=list.Bases.Find(x=>x.Id==b.Id);
             Store.Save(copy);
             list=copy;
+            if(previous!=null && (previous.Config!=b.Config || previous.Release!=b.Release || previous.Key!=b.Key))
+                configs.Forget(b);
             if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
             closed.Clear();
             Refresh(b.Id);
@@ -181,7 +185,13 @@ public partial class Main : Window
     }
     void StartSession(Base b,ProcessStartInfo info)
     {
-        Process.Start(info)?.Dispose();
+        try {Process.Start(info)?.Dispose();}
+        catch(System.ComponentModel.Win32Exception ex)
+        {
+            if(ex.NativeErrorCode==1223)throw new OperationCanceledException();
+            throw new InvalidOperationException("Не удалось запустить "+info.FileName+"\n"+ex.Message+
+                "\nПроверьте файл, разрядность и права запуска в «Сервис → Установленные платформы».");
+        }
         Commit(x=>x.Bases.Single(y=>y.Id==b.Id).LastUsed=DateTime.Now,b.Id,true);
         Status.Text="Запущено: "+b.Name+"   •   "+FileVersionInfo.GetVersionInfo(info.FileName).FileVersion;
     }
@@ -209,7 +219,7 @@ public partial class Main : Window
         else if(m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.F7) Guard(()=>BackupDialog(true));
         else if(k==Key.Escape) {Search.Clear();Bases.Focus();}
         else if(k==Key.Enter && (Search.IsKeyboardFocusWithin || Bases.IsKeyboardFocusWithin)) Open();
-        else if(k==Key.F5) Refresh();
+        else if(k==Key.F5) {PlatformCatalog.Invalidate();Refresh();}
         else if(k==Key.Insert) Edit(true);
         else if(k==Key.Delete && !Search.IsKeyboardFocusWithin) Remove();
         else if(k==Key.F2) Edit();
@@ -273,7 +283,7 @@ public partial class Main : Window
         var service=Menu("Сервис");
         Link(service,"Свернуть в трей",HideToTray);
         Link(service,"Очистить кеш…",ClearCache);
-        Link(service,"Установленные платформы…",()=>Tell(string.Join("\n",Platform.Installed().Select(x=>$"{x.Release}    {x.Bits}    {x.Bin}").DefaultIfEmpty("Нет установленных платформ."))));
+        Link(service,"Установленные платформы…",ShowPlatforms);
         Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});
         Link(service,"Проверить обновления…",()=>Guard(()=>Update(true)));
         Link(service,"Настройки…",Settings);

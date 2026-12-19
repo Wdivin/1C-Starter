@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using System.Reflection.PortableExecutable;
+
 
 namespace Starter;
 
@@ -58,17 +58,17 @@ record ClientInfo(string Details,string Path,string Reason)
             var path=Launch.Resolve(b,designer);
             if(b.Platform!="" && !Full(b.Platform).Equals(path,StringComparison.OrdinalIgnoreCase))
                 reason="Конфигуратор из каталога выбранного клиента";
-            using var stream=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
-            using var pe=new PEReader(stream);
-            string bits=pe.PEHeaders.CoffHeader.Machine switch
+            var bits=Platform.Architecture(path);
+            if(b.Platform=="")
             {
-                Machine.I386=>"x86",Machine.Amd64=>"x64",Machine.Arm64=>"ARM64",_=>"неизвестная разрядность"
-            };
+                var p=Platform.Installed().FirstOrDefault(x=>x.Bin.Equals(System.IO.Path.GetDirectoryName(path),StringComparison.OrdinalIgnoreCase));
+                if(p!=null)reason+=" · "+p.Source;
+            }
             var client=designer?"Конфигуратор":System.IO.Path.GetFileName(path).Equals("1cv8c.exe",StringComparison.OrdinalIgnoreCase)
                 ?"Тонкий клиент":"Толстый клиент";
             return new($"{client} · {FileVersionInfo.GetVersionInfo(path).FileVersion} · {bits}",path,reason);
         }
-        catch(Exception ex) when(ex is IOException or InvalidOperationException or UnauthorizedAccessException or BadImageFormatException or ArgumentException)
+        catch(Exception ex) when(ex is IOException or InvalidOperationException or UnauthorizedAccessException or BadImageFormatException or ArgumentException or InvalidDataException or System.ComponentModel.Win32Exception)
         {return new("Недоступно",ex.Message,reason);}
     }
 }
@@ -95,9 +95,53 @@ public partial class Main
         Add("Группа",b.Group==""?"Корень списка":b.Group);
         Add(b.Remote?"Сервер и база":"Каталог",b.Location());
         Add("Идентификатор",b.Id.ToString());
-        if(b.Config!="" || b.Release!="")Add("Конфигурация",(b.Config+" "+b.Release).Trim());
+        using var cancel=CancellationTokenSource.CreateLinkedTokenSource(stopChecks.Token);
+        var status=Add("Подключение",b.Remote?"Проверка порта без входа в 1С":"…");
+        var test=Btn("Проверить",()=>Guard(async()=>{
+            status.Text="Проверка…";
+            status.Text=await Diagnostics.Connection(b,cancel.Token);
+        }));
+        var connectionRow=(DockPanel)status.Parent;
+        DockPanel.SetDock(test,Dock.Right);
+        connectionRow.Children.Insert(1,test);
         var size=b.Remote?null:Add("Размер 1Cv8.1CD");
         var modified=b.Remote?null:Add("Дата изменения");
+        rows.Children.Add(Header("Основная конфигурация"));
+        string original=(b.Config+" "+b.Release).Trim();
+        var detected=Add("Имя и релиз");
+        if(original!="")Add(b.InheritedConfiguration?"Из исходной базы":"В свойствах",original);
+        var checkedAt=Add("Проверка");
+        var autoCheck=Check("Проверять в фоне раз в сутки",configs.Get(b)?.Auto==true);
+        autoCheck.ToolTip="При открытии стартера и далее раз в сутки через Конфигуратор. При закрытом хранилище — после разблокировки.";
+        var update=Btn("Обновить сведения",()=>Guard(()=>CheckConfiguration(b,true,cancel.Token)),
+            "Чтение имени и версии основной конфигурации с правами Конфигуратора");
+        var reset=new Button{Content="Сбросить",ToolTip="Удалить полученные сведения и отключить проверку для этой базы. Ручные значения сохранятся."};
+        reset.Click+=(_,_)=>Run(()=>{
+            configs.Forget(b); autoCheck.IsChecked=false; ShowCheck(b.Id); Refresh(b.Id);
+        });
+        var options=new WrapPanel();
+        foreach(var control in new UIElement[]{update,reset,autoCheck})options.Children.Add(control);
+        rows.Children.Add(options);
+        void ShowCheck(Guid id)
+        {
+            if(id!=b.Id)return;
+            var state=configs.Get(b);
+            var info=state?.Info;
+            detected.Text=info!=null?info.Name+" · "+(info.Version==""?"релиз не указан":info.Version):
+                original==""?"Не определены":b.InheritedConfiguration?"Копия ещё не проверена":"Указаны вручную";
+            string last=state?.Confirmed?.ToString("dd.MM.yyyy HH:mm")??"Ещё не выполнялась";
+            checkedAt.Text=checking.Contains(id)?"Чтение через Конфигуратор…":
+                state?.Error is {Length:>0}?$"{state.Attempt:dd.MM.yyyy HH:mm} · {state.Error}"+
+                (state.Confirmed!=null?"\nПоследняя успешная: "+last:""):last;
+            update.IsEnabled=reset.IsEnabled=autoCheck.IsEnabled=!checking.Contains(id);
+            reset.Visibility=state==null?Visibility.Collapsed:Visibility.Visible;
+        }
+        autoCheck.Click+=(_,_)=>Run(()=>{
+            configs.SetAuto(b,autoCheck.IsChecked==true);
+            ShowCheck(b.Id);
+        });
+        ShowCheck(b.Id);
+        CheckChanged+=ShowCheck;
         rows.Children.Add(Header("Запуск"));
         var mode=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
         rows.Children.Add(Field("Режим",mode));
@@ -132,6 +176,7 @@ public partial class Main
         mode.SelectionChanged+=(_,_)=>Guard(ResolveClient);
         card.Loaded+=(_,_)=>{
             Guard(ResolveClient);
+            if(!b.Remote)Guard(async()=>status.Text=await Diagnostics.Connection(b,cancel.Token));
             if(!b.Remote)Guard(async()=>{
                 var stats=await Task.Run(()=>FileSummary.Read(b));
                 size!.Text=stats.Size;modified!.Text=stats.Modified;
@@ -146,6 +191,7 @@ public partial class Main
                 {backup.Text="История недоступна";}
             });
         };
-        card.ShowDialog();
+        try {card.ShowDialog();}
+        finally {CheckChanged-=ShowCheck;cancel.Cancel();}
     }
 }

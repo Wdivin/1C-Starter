@@ -45,6 +45,38 @@ static class Test85
         Console.WriteLine($"Starter PID {gui.Id}: {gui.MainWindowTitle}");
     }
 
+    public static void CheckMetadata()
+    {
+        Root=Path.Combine(AppContext.BaseDirectory,"meta-"+Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Root);
+        var bases=new Library();
+        foreach(var line in new[]{"8.5","8.3"})
+        {
+            var b=new Base{Name="Тест "+line,Folder="База "+line,Version=line};
+            Directory.CreateDirectory(Full(b.Folder));
+            Console.WriteLine("Platform: "+Launch.Resolve(b,true));
+            Backup.CreateEmpty(b).GetAwaiter().GetResult();
+            var seed=Full("Source"+line);
+            GetConfig(b,seed);
+            var cfg=Path.Combine(seed,"Configuration.xml");
+            var xml=XDocument.Load(cfg);
+            var name="Стартер"+line.Replace(".","");
+            const string release="2.7.19.508";
+            xml.Descendants().First(x=>x.Name.LocalName=="Name").Value=name;
+            xml.Descendants().First(x=>x.Name.LocalName=="Version").Value=release;
+            xml.Save(cfg);
+            var load=Launch.Build(b,new(),true);
+            load.ArgumentList.Add("/LoadConfigFromFiles");
+            load.ArgumentList.Add(seed);
+            Batch(load,seed+"-load.log");
+            var update=Launch.Build(b,new(),true);
+            update.ArgumentList.Add("/UpdateDBCfg");
+            Batch(update,seed+"-update.log");
+            bases.Bases.Add(b);
+        }
+        PlatformChecks.RunMetadataUI(bases);
+    }
+
     public static void CheckCopies()
     {
         Root=Path.Combine(AppContext.BaseDirectory,"copy85-"+Guid.NewGuid().ToString("N")[..8]);

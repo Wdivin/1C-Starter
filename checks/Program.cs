@@ -19,6 +19,7 @@ static class Tests
     {
         if (args is ["--test85"]) { Test85.Run(); return; }
         if (args is ["--copies85"]) { Test85.CheckCopies(); return; }
+        if (args is ["--metadata"]) { Test85.CheckMetadata(); return; }
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         if(args is ["--github"])
@@ -92,6 +93,7 @@ static class Tests
         }
         DailyUse.Run(b,a);
         WorkspaceChecks.Run(snapshot);
+        PlatformChecks.Run(snapshot.Bases[0]).GetAwaiter().GetResult();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";

@@ -2,32 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace Starter;
 
-record Platform(Version Release, string Bits, string Bin)
-{
-    public static List<Platform> Installed()
-    {
-        var result = new List<Platform>();
-        foreach (var (special,bits) in new[]{ (Environment.SpecialFolder.ProgramFiles,"x64"), (Environment.SpecialFolder.ProgramFilesX86,"x86") })
-        {
-            var root = Path.Combine(Environment.GetFolderPath(special),"1cv8");
-            if (!Directory.Exists(root)) continue;
-            foreach (string dir in Directory.EnumerateDirectories(root))
-            {
-                string bin = Path.Combine(dir,"bin");
-                if (Version.TryParse(Path.GetFileName(dir),out var v) && v.Major==8 && v.Minor is 3 or 5 &&
-                    (File.Exists(Path.Combine(bin,"1cv8.exe")) || File.Exists(Path.Combine(bin,"1cv8c.exe"))))
-                    result.Add(new(v,bits,bin));
-            }
-        }
-        return result.OrderByDescending(x=>x.Release).ThenBy(x=>x.Bits).ToList();
-    }
-    public static Platform Choose(Base b, IEnumerable<Platform> all)
-    {
-        return all.Where(x=> (x.Release+"." ).StartsWith(b.Version+".",StringComparison.Ordinal)
-            && (b.Bits=="Авто" || x.Bits==b.Bits)).OrderByDescending(x=>x.Release).ThenBy(x=>x.Bits).FirstOrDefault()
-            ?? throw new InvalidOperationException($"Не найдена платформа {b.Version} ({b.Bits}). Проверьте версию и разрядность в свойствах базы.");
-    }
-}
 static class Launch
 {
     [DllImport("shell32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
@@ -50,8 +24,6 @@ static class Launch
     }
     public static string Resolve(Base b,bool designer)
     {
-        bool thin = !designer && b.Client=="Тонкий клиент";
-        string exe = thin ? "1cv8c.exe" : "1cv8.exe";
         string path;
         if (b.Platform != "")
         {
@@ -61,9 +33,9 @@ static class Launch
         }
         else
         {
-            var all = Platform.Installed();
-            if (!designer && b.Client=="Авто" && !File.Exists(Path.Combine(Platform.Choose(b,all).Bin,exe))) exe = "1cv8c.exe";
-            path = Path.Combine(Platform.Choose(b,all.Where(x=>File.Exists(Path.Combine(x.Bin,exe)))).Bin,exe);
+            var all=Platform.Installed();
+            var candidate=Platform.SelectClient(b,all,designer);
+            path=candidate.Path;
         }
         if (!File.Exists(path) || !Regex.IsMatch(Path.GetFileName(path), @"^1cv8c?\.exe$", RegexOptions.IgnoreCase))
             throw new FileNotFoundException("Не найден клиент 1С: "+path);

@@ -37,6 +37,7 @@ public partial class Main
     async Task BackupDialog(bool restore)
     {
         var b=Clone(Current);
+        if(checking.Contains(b.Id))throw new InvalidOperationException("Дождитесь завершения чтения конфигурации в карточке базы.");
         if(!restore)
         {
             if(!ConfigureBackup(b))return;
@@ -140,6 +141,8 @@ public partial class Main
             p.Report(new("Загрузка "+Path.GetFileName(path)));
             await Backup.Run(b,accounts,path,true);
         });
+        configs.Forget(b);
+        Refresh(b.Id);
         Tell("Загрузка завершена. Страховочная копия:\n"+safety);
     }
 
@@ -160,6 +163,11 @@ public partial class Main
             Field("Название копии",name),Field("Назначение",kind),Field("Новая папка",folder,choose),Field("Группа",groups),
             Label("Копия получит отдельную запись в списке. Пароли стартера, обработка и параметры запуска не переносятся.")),()=>{
                 var copy=Backup.NewBase(b,name.Text,folder.Text,groups.Text);
+                if(configs.Get(b)?.Info is {} verified)
+                {
+                    copy.Config=verified.Name;
+                    copy.Release=verified.Version;
+                }
                 copy.Kind=(BaseKind)kind.SelectedIndex;
                 if(list.Bases.Any(x=>x.Key.Equals(copy.Key,StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("Этот каталог уже зарегистрирован.");
@@ -169,6 +177,7 @@ public partial class Main
     }
     async Task CopyDialog(Base b,Selection? selected)
     {
+        if(checking.Contains(b.Id))throw new InvalidOperationException("Дождитесь завершения чтения конфигурации в карточке базы.");
         var copy=CopySettings(b,selected);
         if(copy==null)return;
         var accounts=selected==null?Credentials(b):new Accounts();

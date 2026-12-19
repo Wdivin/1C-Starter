@@ -9,7 +9,9 @@ static class Editor
         var groups=Combo(list.Groups.Concat(list.Bases.Select(x=>x.Group)).Prepend(""),b.Group,true);
         var version=Combo(new[]{"8.3","8.5"}.Concat(Platform.Installed().Select(x=>x.Release.ToString())),b.Version,true);
         var bits=Combo(["Авто","x64","x86"],b.Bits);
-        var exe=Input(b.Platform);
+        var exe=Combo(Platform.Installed().SelectMany(p=>new[]{p.Thick?p.PathTo(false):"",p.Thin?p.PathTo(true):""})
+            .Prepend(""),b.Platform,true);
+        exe.ToolTip="Можно выбрать клиент из общего списка или очистить поле для подбора по версии.";
         var mode=Combo(["Авто","Тонкий клиент","Толстый клиент","Толстый клиент (ОП)","Толстый клиент (УП)"],b.Client);
         var options=Input(b.Options);
         var epf=Input(b.Processing);
@@ -29,7 +31,8 @@ static class Editor
             bits.IsEnabled=version.IsEnabled=string.IsNullOrWhiteSpace(exe.Text);
         }
         type.SelectionChanged+=(_,_)=>Toggle();
-        exe.TextChanged+=(_,_)=>Toggle();
+        exe.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,new TextChangedEventHandler((_,_)=>exe.Dispatcher.InvokeAsync(Toggle)));
+        exe.SelectionChanged+=(_,_)=>exe.Dispatcher.InvokeAsync(Toggle);
         Toggle();
 
         var windows=Check("Аутентификация Windows",b.WindowsAuth);
@@ -65,7 +68,7 @@ static class Editor
         var pages = new FrameworkElement[]{
             Stack(Field("Назначение",kind),Header("Сведения о конфигурации"),Field("Конфигурация",config),Field("Релиз",release),Field("Комментарий",note),
                   Header("Используемая платформа"),Field("Версия платформы",version),Field("Разрядность",bits),
-                  Field("Исполняемый файл",exe,Browse(exe,"Клиенты 1С|1cv8.exe;1cv8c.exe")),
+                  Field("Исполняемый файл",exe,Btn("…",()=>exe.Text=FileDialog("Клиенты 1С|1cv8.exe;1cv8c.exe")??exe.Text)),
                   Label("Если указан файл, он имеет приоритет над версией."),
                   Header("Параметры запуска"),Field("Режим",mode),
                   Field("Доп. параметры",options,Btn("…",()=>Parameters.Edit(options),"Конструктор параметров")),
@@ -96,6 +99,7 @@ static class Editor
             b.Kind=(BaseKind)kind.SelectedIndex;
             b.Name=name.Text.Trim(); b.Group=groups.Text.Trim().Replace('/','\\').Trim('\\');
             b.Folder=folder.Text.Trim(); b.Server=server.Text.Trim(); b.Catalog=catalog.Text.Trim(); b.Remote=type.SelectedIndex==1;
+            if(b.Config!=config.Text || b.Release!=release.Text)b.InheritedConfiguration=false;
             b.Config=config.Text; b.Description=note.Text; b.Release=release.Text;
             b.Bits=bits.Text; b.Version=version.Text.Trim(); b.Platform=exe.Text.Trim(); b.Client=mode.Text;
             b.Options=options.Text.Trim(); b.Processing=epf.Text.Trim(); b.WindowsAuth=windows.IsChecked==true; b.Repository=repo.Text.Trim();
