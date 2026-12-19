@@ -2,7 +2,7 @@ namespace Starter;
 
 // Independent from the portable list: a snapshot cannot turn on automated logins.
 record ConfigCheck(string Connection,ConfigInfo? Info=null,DateTimeOffset? Confirmed=null,
-    DateTimeOffset? Attempt=null,string Error="",bool Auto=false)
+    DateTimeOffset? Attempt=null,string Error="",bool Auto=false,string? ApprovedClient=null)
 {
     public bool Due=>Auto && (Attempt==null || DateTimeOffset.UtcNow-Attempt.Value>=TimeSpan.FromDays(1));
 }
@@ -20,7 +20,14 @@ sealed class ConfigCache
         catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException){entries=[];}
     }
     static string Identity(Base b)=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(b.Key.ToUpperInvariant())));
-    public ConfigCheck? Get(Base b)=>entries.TryGetValue(b.Id,out var old) && old?.Connection==Identity(b)?old:null;
+    static string ClientIdentity(Base b)=>Schedules.Hash(JsonSerializer.Serialize(new{
+        Exe=b.Platform==""?"":Full(b.Platform),b.Version,b.Bits,b.WindowsAuth
+    }));
+    public ConfigCheck? Get(Base b)
+    {
+        if(!entries.TryGetValue(b.Id,out var old) || old?.Connection!=Identity(b))return null;
+        return old.Auto && old.ApprovedClient!=ClientIdentity(b)?old with{Auto=false,ApprovedClient=null}:old;
+    }
 
     void Save(Guid id,ConfigCheck? value)
     {
@@ -34,9 +41,10 @@ sealed class ConfigCache
     public void Forget(Base b)=>Save(b.Id,null);
     public void InvalidateAfterRepair(Base b)
     {
-        if(Get(b) is {} old)Save(b.Id,new ConfigCheck(old.Connection,Auto:old.Auto));
+        if(Get(b) is {} old)Save(b.Id,new ConfigCheck(old.Connection,Auto:old.Auto,ApprovedClient:old.ApprovedClient));
     }
-    public void SetAuto(Base b,bool enabled)=>Save(b.Id,(Get(b)??new(Identity(b))) with {Auto=enabled});
+    public void SetAuto(Base b,bool enabled)=>Save(b.Id,(Get(b)??new(Identity(b))) with
+        {Auto=enabled,ApprovedClient=enabled?ClientIdentity(b):null});
     public void Record(Base b,ConfigInfo? info,string error)
     {
         var prior=Get(b)??new(Identity(b));

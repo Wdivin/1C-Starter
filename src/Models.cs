@@ -55,6 +55,8 @@ public sealed class Accounts : UserProfile
 
     internal void SaveTo(Base b,Vault vault)
     {
+        // Re-sealing identical data would invalidate the Windows permission tied to Cipher.
+        if(b.Cipher!=null && JsonSerializer.Serialize(vault.Open(b))==JsonSerializer.Serialize(this))return;
         b.WindowsAuth=Windows;
         b.PasswordsToEnter=Pending;
         vault.Seal(b,this);
@@ -98,6 +100,14 @@ public class Base
     internal string Key => Remote ? "S:" + Address.Trim() : "F:" + Path.TrimEndingDirectorySeparator(Full(Folder));
     internal void Validate()
     {
+        if(Group==null || Version==null || Platform==null || Bits==null || Client==null ||
+            Folder==null || Server==null || Catalog==null || Description==null || Config==null ||
+            Release==null || Processing==null || Options==null || Repository==null ||
+            BackupDir==null || Prefix==null || Format==null || BackupPlans==null ||
+            BackupPlans.Any(p=>p==null || p.Id==Guid.Empty || p.Name==null || p.Format==null ||
+                p.Template==null || p.Prefix==null || p.Folders==null || p.Folders.Any(x=>x==null)) ||
+            BackupPlans.Select(p=>p.Id).Distinct().Count()!=BackupPlans.Count)
+            throw new InvalidDataException("Повреждены свойства базы или сценарии копирования.");
         if(!Enum.IsDefined(Kind))throw new InvalidDataException("Неизвестное назначение базы.");
         if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || (Remote ?
             string.IsNullOrWhiteSpace(Server) || string.IsNullOrWhiteSpace(Catalog) : string.IsNullOrWhiteSpace(Folder)))
@@ -118,11 +128,20 @@ public class Library
     public string Check { get; set; } = "";
     internal void Validate()
     {
-        if (Schema != 1 || Bases == null || Groups == null || Bases.Select(x=>x.Id).Distinct().Count() != Bases.Count)
+        if (Schema != 1 || Bases == null || Groups == null || Salt==null || Check==null ||
+            Groups.Any(g=>g==null) || Bases.Any(b=>b==null) || Bases.Select(x=>x.Id).Distinct().Count() != Bases.Count)
             throw new InvalidDataException("Неверный формат списка или повтор идентификаторов.");
         foreach (var b in Bases) b.Validate();
         if (Bases.Any(x => x.Cipher != null) && (Check.Length == 0 || Salt.Length == 0))
             throw new InvalidDataException("Повреждён заголовок хранилища.");
+        try
+        {
+            if((Check!="" || Salt!="") && (Convert.FromBase64String(Salt).Length!=16 ||
+                Convert.FromBase64String(Check).Length<28) ||
+                Bases.Any(x=>x.Cipher!=null && Convert.FromBase64String(x.Cipher).Length<28))
+                throw new InvalidDataException("Повреждены данные хранилища паролей.");
+        }
+        catch(FormatException ex){throw new InvalidDataException("Неверный формат хранилища паролей.",ex);}
     }
 }
 static class Store
@@ -131,7 +150,8 @@ static class Store
     public static Library Read(string path)
     {
         using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
-        if (!doc.RootElement.TryGetProperty("Bases",out _) || !doc.RootElement.TryGetProperty("Schema",out _))
+        if (doc.RootElement.ValueKind!=JsonValueKind.Object ||
+            !doc.RootElement.TryGetProperty("Bases",out _) || !doc.RootElement.TryGetProperty("Schema",out _))
             throw new InvalidDataException("Выберите сохранение списка стартера.");
         var list = doc.Deserialize<Library>()!;
         list.Validate();

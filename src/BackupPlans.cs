@@ -147,8 +147,11 @@ static partial class Backup
         var platform=b.Version;
         string name=plan.FileName(b,now.LocalDateTime);
         string[] destinations=plan.Folders.Select(Full).ToArray();
+        // An absent file can still have a history entry. Reusing it would let an old
+        // entry prune today's backup when both hashes match.
+        var reserved=history.SelectMany(x=>x.Files).Select(x=>Full(x.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string candidate=name;
-        for(int i=1;destinations.Any(x=>File.Exists(Path.Combine(x,candidate)));i++)
+        for(int i=1;destinations.Any(x=>reserved.Contains(Path.Combine(x,candidate)) || File.Exists(Path.Combine(x,candidate)));i++)
             candidate=Path.GetFileNameWithoutExtension(name)+"_"+i+Path.GetExtension(name);
         foreach(var dir in destinations)
         {

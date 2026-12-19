@@ -8,6 +8,6 @@ $project = Join-Path $PSScriptRoot 'src/Starter.csproj'
 $output = Join-Path $PSScriptRoot 'Portable'
 $properties = @()
 if ($Version) { $properties += "-p:Version=$Version" }
-dotnet publish $project -c Release -r win-x64 --self-contained true --disable-build-servers -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:NuGetAudit=false -o $output @properties
+dotnet publish $project -c Release -r win-x64 --self-contained true --disable-build-servers -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:NuGetAudit=true -p:NuGetAuditMode=all -o $output @properties
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 if (Test-Path (Join-Path $PSScriptRoot '.keys/release.pk8')) { & (Join-Path $PSScriptRoot 'Sign.ps1') }

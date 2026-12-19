@@ -14,7 +14,7 @@ public partial class Main
             throw new InvalidOperationException("Для этой базы уже выполняется резервное копирование по расписанию.");
     }
 
-    void ApplyScheduleEdits(Base b)
+    static void ApplyScheduleEdits(Base b)
     {
         try
         {
@@ -49,7 +49,7 @@ public partial class Main
         {
             foreach(var job in Schedules.Jobs())
             {
-                if(!IsLoaded || busy || !IsEnabled || OwnedWindows.Count!=0)break;
+                if(!IsLoaded || busy || !IsEnabled || OwnedWindows.Cast<Window>().Any(w=>w is not GuideWindow))break;
                 var b=list.Bases.Find(x=>x.Id==job.BaseId);
                 var plan=b?.BackupPlans.Find(x=>x.Id==job.PlanId);
                 if(b==null || plan==null || !job.Matches(b,plan) ||

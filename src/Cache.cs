@@ -45,12 +45,14 @@ static class Cache
         void Visit(DirectoryInfo dir)
         {
             if(dir.Attributes.HasFlag(FileAttributes.ReparsePoint)){skipped++;return;}
+            if(File.Exists(Path.Combine(dir.FullName,"1Cv8.1CD"))){skipped++;return;}
             foreach(var e in dir.EnumerateFileSystemInfos())
             {
                 try
                 {
                     if(e.Attributes.HasFlag(FileAttributes.ReparsePoint)){skipped++;continue;}
                     if(e is DirectoryInfo sub){Visit(sub);continue;}
+                    if(e.Extension.Equals(".1cd",StringComparison.OrdinalIgnoreCase)){skipped++;continue;}
                     long n=((FileInfo)e).Length;
                     bool profile=e.Extension.Equals(".pfl",StringComparison.OrdinalIgnoreCase);
                     if(clean && preserve && profile)continue;
@@ -110,6 +112,7 @@ public partial class Main
             var panel=Stack();
             var notice=Label("");
             var boxes=new Dictionary<CacheRow,CheckBox>();
+            var marks=new Dictionary<CacheRow,bool>();
             CacheRow[] Marked()=>boxes.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
             void CountBytes()
             {
@@ -118,6 +121,7 @@ public partial class Main
             }
             void Display()
             {
+                foreach(var (row,box) in boxes)marks[row]=box.IsChecked==true;
                 boxes.Clear();
                 panel.Children.Clear();
                 var value=scope.SelectedItem as string;
@@ -129,7 +133,7 @@ public partial class Main
                     if((t.Local?program:user).IsChecked!=true)continue;
                     if(value==current?t.Id!=selected?.Id:value==other?row.Item!=null:row.Item==null)continue;
                     string title=(row.Item?.Name??t.Id.ToString())+(t.Local?"  ·  Local":"  ·  Roaming");
-                    var box=Check(title,value!=other);
+                    var box=Check(title,marks.GetValueOrDefault(row,value!=other));
                     box.ToolTip=t.Path;
                     box.Click+=(_,_)=>CountBytes();
                     boxes.Add(row,box);

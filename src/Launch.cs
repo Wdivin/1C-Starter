@@ -74,7 +74,10 @@ static class Launch
             if (b.Client=="Толстый клиент (УП)") Add("/RunModeManagedApplication");
             if (b.Processing!="") Add("/Execute",Full(b.Processing));
         }
-        Add(Parse(b.Options));
+        var options=Parse(b.Options);
+        if(options.Any(x=>Regex.IsMatch(x,@"^[-/](UpdateDBCfg|LoadConfigFromFiles|LoadDBCfg|LoadExternalDataProcessorOrReportFromFiles|DeleteCfg|ConfigurationRepository|CreateInfoBase|RunEnterpriseInBatchMode|RestoreIB|LoadCfg)",RegexOptions.IgnoreCase)))
+            throw new InvalidDataException("В дополнительных параметрах есть команда изменения базы или хранилища. Уберите её в F2 → Сведения. Для загрузки используйте «История и восстановление».");
+        Add(options);
         return info;
     }
 }

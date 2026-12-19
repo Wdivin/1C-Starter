@@ -59,7 +59,7 @@ static partial class Backup
         }
         try { File.Delete(log); } catch (IOException) { }
     }
-    internal static void Transfer(Stream input,Stream output,long size,string stage,IProgress<BackupStep>? progress)
+    internal static void Transfer(Stream input,Stream output,long size,string stage,IProgress<BackupStep>? progress,IncrementalHash? hash=null)
     {
         byte[] buffer=new byte[1024*1024];
         int n,percent=-1;
@@ -67,6 +67,7 @@ static partial class Backup
         while((n=input.Read(buffer))>0)
         {
             output.Write(buffer,0,n);
+            hash?.AppendData(buffer,0,n);
             done+=n;
             int next=(int)(100d*done/Math.Max(1,size));
             if(next!=percent) progress?.Report(new(stage,percent=next));
@@ -75,10 +76,16 @@ static partial class Backup
     }
     static void Zip(string folder,string path,IProgress<BackupStep>? progress)
     {
-        using var db = File.Open(Path.Combine(folder,"1Cv8.1CD"), FileMode.Open,FileAccess.Read,FileShare.None);
-        using var zip = ZipFile.Open(path,ZipArchiveMode.Create);
-        using var stream = zip.CreateEntry("1Cv8.1CD",CompressionLevel.Fastest).Open();
-        Transfer(db,stream,db.Length,"Архивация базы",progress);
+        using var sourceHash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using(var db=File.Open(Path.Combine(folder,"1Cv8.1CD"),FileMode.Open,FileAccess.Read,FileShare.None))
+        using(var zip=ZipFile.Open(path,ZipArchiveMode.Create))
+        using(var stream=zip.CreateEntry("1Cv8.1CD",CompressionLevel.Fastest).Open())
+            Transfer(db,stream,db.Length,"Архивация базы",progress,sourceHash);
+        progress?.Report(new("Проверка содержимого ZIP"));
+        using var archive=ZipFile.OpenRead(path);
+        using var saved=archive.Entries.Single().Open();
+        if(!sourceHash.GetHashAndReset().SequenceEqual(SHA256.HashData(saved)))
+            throw new InvalidDataException("Содержимое ZIP не совпадает с исходным файлом базы.");
     }
     public static void Extract(string path,string folder,IProgress<BackupStep>? progress=null)
     {

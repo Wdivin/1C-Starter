@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Starter;
 
@@ -39,10 +40,35 @@ static class UiSmoke
         }
         MenuItem Find(ItemsControl source,string caption)=>source.Items.OfType<MenuItem>().Single(x=>x.Header.ToString()==caption);
         void InvokeMenu(string caption)=>Find(main.Bases.ContextMenu!,caption).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        void PressHelp(Window owner)
+        {
+            owner.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(owner)!,0,Key.F1)
+                {RoutedEvent=Keyboard.PreviewKeyDownEvent});
+        }
+        PressHelp(main);
+        var firstHelp=main.OwnedWindows.OfType<GuideWindow>().Single();
+        if(firstHelp.Navigation.SelectedItem is not HelpTopic {Title:"Первые шаги"})throw new Exception("F1 from main");
+        firstHelp.Close();
+        Find(main.Menus,"Справка").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        var help=main.OwnedWindows.OfType<GuideWindow>().Single();
+        help.Search.Text="chdbfl";
+        if(help.Navigation.SelectedItem is not HelpTopic {Title:"Проверка целостности"})throw new Exception("Wrong help topic");
+        help.Search.Text="missing-topic-abc";
+        if(help.Navigation.Items.Count!=0)throw new Exception("Help filter");
+        help.Search.Clear();
+        if(help.Navigation.Items.Count!=GuideWindow.Topics.Length)throw new Exception("Help reset");
+        help.Close();
+        Console.WriteLine("OK  help menu, search, reset");
         Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы");
         Modal(main.ShowPlatforms,"Установленные платформы");
         Modal(Main.ArchiverSettings,"Архиваторы");
-        Modal(main.ScheduleOverview,"Расписание копий");
+        Modal(main.ScheduleOverview,"Расписание копий",window=>{
+            PressHelp(window);
+            var topic=window.OwnedWindows.OfType<GuideWindow>().Single();
+            if(topic.Navigation.SelectedItem is not HelpTopic {Title:"Расписание копий"})throw new Exception("F1 from schedule");
+            topic.Close();
+            Console.WriteLine("OK  F1 from main and schedule");
+        });
         Modal(()=>ScheduleDialog.Edit("Ночная",new ScheduleRule()),"Расписание · Ночная");
         Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы");
         var original=File.ReadAllText(Store.FileName);

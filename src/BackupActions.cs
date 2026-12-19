@@ -141,7 +141,8 @@ public partial class Main
         await WithProgress("Восстановление базы",async p=>{
             var path=selected.Resolve(p);
             var protection=await Backup.Save(b,accounts,Backup.Special(b,"Перед восстановлением"),p,"Страховочная");
-            safety=Full(protection.Files[0].Path);
+            safety=Backup.Verified(protection.Files[0]);
+            if(selected.Record!=null)Backup.Verified(selected.Record);
             p.Report(new("Загрузка "+Path.GetFileName(path)));
             await Backup.Run(b,accounts,path,true);
         });

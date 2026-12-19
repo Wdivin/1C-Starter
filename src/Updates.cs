@@ -13,9 +13,16 @@ static class Updates
     public static string Source
     {
         get => File.Exists(Config)?File.ReadAllText(Config).Trim():GitHub;
-        set => Atomic(Config,value);
+        set
+        {
+            var old=Source;
+            Atomic(Config,value);
+            if(old!=value)pending=null;
+        }
     }
-    public static string? Pending { get; private set; }
+    sealed record Staged(string Exe,string Source);
+    static volatile Staged? pending;
+    public static string? Pending=>pending?.Exe;
     public record Release(string Version,string Hash,string Signature);
     internal static Release Verify(string manifest, bool online=false)
     {
@@ -90,15 +97,16 @@ static class Updates
             }
             finally { File.Delete(temp); }
             Atomic(Path.Combine(stage,"release.json"),manifest);
-            Pending=exe;
+            pending=new(exe,source);
             return true;
         }
     }
     public static void OnExit()
     {
-        if(Pending is not {} exe)return;
+        if(pending is not {} ready || ready.Source!=Source)return;
+        string exe=ready.Exe;
         using var stream=File.OpenRead(exe);
-        Validate(exe,Verify(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe)!,"release.json"))));
+        Validate(exe,Verify(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe)!,"release.json")),ready.Source==GitHub));
         Process.Start(new ProcessStartInfo(exe){ArgumentList={"--install",Environment.ProcessId.ToString()}})?.Dispose();
     }
     public static void Install(int pid)

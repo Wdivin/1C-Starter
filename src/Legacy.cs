@@ -208,7 +208,7 @@ sealed class LegacyData
             if(format=="" || Yes(s,"WholeFolder") || (int.TryParse(Get(s,"SplitVolumeMb"),out var volume) && volume>0))
             {Warnings.Add("Не поддерживается сценарий «"+name+"»");continue;}
             var targets=s.TryGetProperty("Targets",out var values)?values.EnumerateArray().Select(x=>x.ToString()).ToArray():[];
-            int.TryParse(Get(s,"KeepLast"),out int keep);
+            if(!int.TryParse(Get(s,"KeepLast"),out int keep))keep=0;
             string template=Get(s,"FileNameTemplate");
             Scripts.Add(new(Get(s,"Id"),name,format,template==""?"{Prefix}_{IBName}_{Date4}":template,targets,keep));
         }

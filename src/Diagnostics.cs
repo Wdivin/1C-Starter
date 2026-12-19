@@ -112,7 +112,7 @@ static class ConfigReader
                 if(!p.HasExited)
                 {
                     try { p.Kill(); }catch(InvalidOperationException) { }
-                    await p.WaitForExitAsync();
+                    await p.WaitForExitAsync(CancellationToken.None);
                 }
                 token.ThrowIfCancellationRequested();
                 throw new TimeoutException("Конфигуратор не ответил за две минуты.");

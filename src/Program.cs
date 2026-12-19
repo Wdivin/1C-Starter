@@ -22,6 +22,7 @@ internal static class Program
             using var single=OpenLock();
             if(single==null)return;
             var app=new Application {Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
+            GuideWindow.Register();
             Library list;
             if(File.Exists(Store.FileName))
             {

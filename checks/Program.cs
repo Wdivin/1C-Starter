@@ -26,6 +26,7 @@ static class Tests
         if (args is ["--metadata"]) { Test85.CheckMetadata(); return; }
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        if(args is ["--audit"]){AuditChecks.Run().GetAwaiter().GetResult();return;}
         if(args is ["--archives",var rar])
         {
             ArchiveChecks.Run(Path.GetFullPath(rar),true).GetAwaiter().GetResult();
@@ -107,7 +108,11 @@ static class Tests
         ArchiveChecks.Run().GetAwaiter().GetResult();
         ScheduleChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
+        AuditChecks.Run().GetAwaiter().GetResult();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
+        GuideWindow.Register();
+        Assert(GuideWindow.Topics.Length>=15 && GuideWindow.Topics.Any(t=>t.Matches("Ctrl+Shift+F7")) &&
+            GuideWindow.Topics.Any(t=>t.Matches("архиватор RAR")),"offline guide and search index");
         UserBatchChecks.Run(snapshot);
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";

@@ -135,6 +135,11 @@ public partial class Main : Window
             if(add) copy.Bases.Add(b); else copy.Bases[copy.Bases.FindIndex(x=>x.Id==b.Id)]=b;
             if(!Protection.AllowChanges(list,copy))return;
             var previous=list.Bases.Find(x=>x.Id==b.Id);
+            if(previous?.Cipher!=null && b.Cipher!=null &&
+                (!previous.Key.Equals(b.Key,StringComparison.OrdinalIgnoreCase) ||
+                 !previous.Repository.Equals(b.Repository,StringComparison.OrdinalIgnoreCase) ||
+                 !previous.Platform.Equals(b.Platform,StringComparison.OrdinalIgnoreCase)) &&
+                 !Ask($"У «{b.Name}» изменилось подключение, путь к хранилищу или EXE. Оставить сохранённые профили для новых параметров?\n{b.Location()}\n{b.Repository}\n{b.Platform}\n\nПри отказе изменения не сохранятся."))return;
             Store.Save(copy);
             list=copy;
             ApplyScheduleEdits(b);
@@ -328,6 +333,7 @@ public partial class Main : Window
         Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});
         Link(service,"Проверить обновления…",()=>Guard(()=>Update(true)));
         Link(service,"Настройки…",Settings);
+        Link(Menus,"Справка",()=>GuideWindow.Open(this),"F1");
 
         void Tool(string icon,string tip,Action action,string color="#366A94",bool single=false)
         {

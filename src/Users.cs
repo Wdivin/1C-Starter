@@ -122,10 +122,12 @@ sealed class UserEditor
         }
         var accounts=Accounts.Pack(profiles,primary);
         b.Repository=repository.Text.Trim();
-        b.WindowsAuth=accounts.Windows;
-        b.PasswordsToEnter=accounts.Pending;
         if(profiles.Count==1 && accounts.Label=="" && accounts.Logins.All(x=>x.Name==""))
+        {
             b.Cipher=null;
+            b.WindowsAuth=accounts.Windows;
+            b.PasswordsToEnter=accounts.Pending;
+        }
         else
         {
             Unlock(vault,library);
