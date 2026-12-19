@@ -32,6 +32,10 @@ sealed class ConfigCache
         else entries[id]=value;
     }
     public void Forget(Base b)=>Save(b.Id,null);
+    public void InvalidateAfterRepair(Base b)
+    {
+        if(Get(b) is {} old)Save(b.Id,new ConfigCheck(old.Connection,Auto:old.Auto));
+    }
     public void SetAuto(Base b,bool enabled)=>Save(b.Id,(Get(b)??new(Identity(b))) with {Auto=enabled});
     public void Record(Base b,ConfigInfo? info,string error)
     {

@@ -2,7 +2,7 @@ namespace Starter;
 
 public partial class Main
 {
-    async Task WithProgress(string title,Func<IProgress<BackupStep>,Task> operation)
+    async Task WithProgress(string title,Func<IProgress<BackupStep>,Task> operation,FrameworkElement? details=null)
     {
         var stage=Header(title);
         stage.TextWrapping=TextWrapping.Wrap;
@@ -16,9 +16,11 @@ public partial class Main
             bar.IsIndeterminate=step.Percent==null;
             bar.Value=step.Percent??0;
         });
+        var content=Stack(stage,bar,time);
+        if(details!=null)content.Children.Add(details);
         var dialog=new Window{Owner=this,Title=title,Width=490,ResizeMode=ResizeMode.NoResize,
             SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Content=new Border{Padding=new Thickness(14),Child=Stack(stage,bar,time)}};
+            Content=new Border{Padding=new Thickness(14),Child=content}};
         dialog.Closing+=(_,e)=>e.Cancel=busy;
         dialog.Show();
         timer.Start();

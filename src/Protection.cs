@@ -16,7 +16,7 @@ static class Protection
     public static ComboBox Selector(BaseKind kind)
     {
         var c=Combo(Enum.GetValues<BaseKind>().Select(k=>k.Title()),kind.Title());
-        c.ToolTip="Рабочее подключение защищено от замены данных и удаления записи в стартере.";
+        c.ToolTip="Рабочее подключение защищено от замены данных, исправления файла и удаления записи в стартере.";
         return c;
     }
     public static HashSet<string> ProtectedKeys(Library list)=>list.Bases

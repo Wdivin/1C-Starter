@@ -94,6 +94,7 @@ static class Tests
         DailyUse.Run(b,a);
         WorkspaceChecks.Run(snapshot);
         PlatformChecks.Run(snapshot.Bases[0]).GetAwaiter().GetResult();
+        IntegrityChecks.Run().GetAwaiter().GetResult();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";

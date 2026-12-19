@@ -267,6 +267,10 @@ public partial class Main : Window
             Link(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
             Link(p,"История и восстановление…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
             Link(p,"Создать копию базы…",()=>Guard(()=>CopyDialog(Current,null)));
+            var integrity=new MenuItem{Header="Проверить целостность…",IsEnabled=false};
+            Bases.SelectionChanged+=(_,_)=>integrity.IsEnabled=Selected is {Remote:false};
+            integrity.Click+=(_,_)=>Guard(IntegrityDialog);
+            p.Items.Add(integrity);
             p.Items.Add(new Separator());
             Link(p,"Карточка базы…",()=>ShowInfo(Current),"Ctrl+I");
             Link(p,"Свойства информационной базы…",()=>Edit(),"Alt+Enter");

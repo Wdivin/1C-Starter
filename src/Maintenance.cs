@@ -52,7 +52,7 @@ static partial class Backup
         if(process.ExitCode!=0)throw new IOException($"Ошибка 1С ({process.ExitCode}). Журнал, если он создан:\n{log}");
         try { File.Delete(log); } catch (IOException) { }
     }
-    static void Transfer(Stream input,Stream output,long size,string stage,IProgress<BackupStep>? progress)
+    internal static void Transfer(Stream input,Stream output,long size,string stage,IProgress<BackupStep>? progress)
     {
         byte[] buffer=new byte[1024*1024];
         int n,percent=-1;
