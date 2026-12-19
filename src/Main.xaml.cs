@@ -61,7 +61,7 @@ public partial class Main : Window
         Location.Text=Selected?.Address??Group;
         Location.ToolTip=Location.Text;
         string role=Bases.SelectedItem is Entry row && row.Kind!=BaseKind.Unspecified?row.Kind.Title()+"   •   ":"";
-        Status.Text=Selected is {} b ? role+$"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
+        Status.Text=Selected is {} b ? role+(b.PasswordsToEnter==0?"":"Введите пароли: "+LegacyProfile.Roles(b.PasswordsToEnter)+"   •   ")+$"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
     }
     void Refresh(Guid? select=null)
     {
@@ -279,7 +279,13 @@ public partial class Main : Window
         Link(files,"Настроить колонки…",EditColumns);
         files.Items.Add(new Separator());
         Link(files,"Найти базы на диске…",()=>Guard(Scan));
-        Link(files,"Добавить из списка 1С (.v8i)…",ImportFile);
+        var exchange=new MenuItem{Header="Обмен с 1С"};
+        Link(exchange,"Получить из штатного списка…",()=>Guard(()=>ExchangeLists(false)));
+        Link(exchange,"Передать в штатный список…",()=>Guard(()=>ExchangeLists(true)));
+        Link(exchange,"Общие списки…",()=>Guard(CommonLists));
+        Link(exchange,"Из файла .v8i или .v8sx…",ImportFile);
+        files.Items.Add(exchange);
+        Link(files,"Импорт из StartManager…",()=>Guard(ImportManager));
         files.Items.Add(new Separator());
         Link(files,"Сохранить копию списка…",SaveCopy,"Ctrl+S");
         Link(files,"Восстановить список…",RestoreList,"Ctrl+R");

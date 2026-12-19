@@ -64,6 +64,8 @@ static class UiSmoke
         var snapshot=Directory.GetFiles(Paths.Snapshots).First();
         Modal(()=>main.RestorePreview(snapshot),"Восстановление списка баз");
         var demo=Store.Read(Store.FileName).Bases.First();
+        var exchange=new Exchange(new Library(),V8List.Open(Paths.Full("test.v8i")));
+        Modal(()=>Main.SelectChanges(exchange,"Обмен с 1С","test.v8i",false,out _),"Обмен с 1С");
         Modal(()=>Main.ChooseIntegrityMode(demo,new IntegrityTarget("1Cv8.1CD","chdbfl.exe","8.5"),2048),"Проверка целостности");
         Modal(()=>main.ConfigureBackup(demo),"Резервная копия");
         Modal(()=>main.ChooseBackup(demo),"История и восстановление");

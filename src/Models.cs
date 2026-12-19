@@ -33,6 +33,8 @@ public class Base
     public bool InheritedConfiguration { get; set; }
     public string Repository { get; set; } = "";
     public string? Cipher { get; set; }
+    public PasswordHint PasswordsToEnter { get; set; }
+    public bool FromCommonList { get; set; }
     public bool WindowsAuth { get; set; }
     public bool Favorite { get; set; }
     public bool OpenDesigner { get; set; }

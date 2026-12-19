@@ -32,7 +32,9 @@ internal static class Program
                 if(File.Exists(Standard))
                 {
                     var old=Full(@"..\..\Original\SMSettings\"+Environment.UserName+@"\v8config.smc");
-                    list.Bases=Import.Read(Standard,old).DistinctBy(x=>x.Id).ToList();
+                    var doc=V8List.Open(Standard);
+                    list.Bases=Import.FromList(doc,old).DistinctBy(x=>x.Id).ToList();
+                    list.Groups=doc.Groups.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 }
                 Store.Save(list);
             }

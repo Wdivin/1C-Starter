@@ -88,7 +88,7 @@ record PlatformCatalog(List<Platform> Clients,List<PlatformSource> Sources)
             if(dir!="")yield return Path.Combine(dir,"1cv8");
         }
     }
-    static IEnumerable<string> StartFiles()
+    internal static IEnumerable<string> StartFiles()
     {
         foreach(var folder in new[]{Environment.SpecialFolder.CommonApplicationData,Environment.SpecialFolder.ApplicationData})
         {

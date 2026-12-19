@@ -13,8 +13,8 @@ public partial class Main
     }
     void ImportFile()
     {
-        string? path=FileDialog("Список баз 1С|*.v8i",Path.GetDirectoryName(Standard)!);
-        if (path!=null) Candidates(Import.Read(path),false);
+        string? path=FileDialog("Списки 1С и снимки StartManager|*.v8i;*.v8sx",Path.GetDirectoryName(Standard)!);
+        if (path!=null) Guard(()=>ExchangeLists(false,path));
     }
     async Task Scan()
     {

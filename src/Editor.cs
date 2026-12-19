@@ -40,6 +40,7 @@ static class Editor
         TextBox[] users=[Input(),Input(),Input()];
         PasswordBox[] pass=[new(),new(),new()];
         var auth=Stack(windows);
+        if(b.PasswordsToEnter!=0)auth.Children.Add(Label("После переноса введите пароли: "+LegacyProfile.Roles(b.PasswordsToEnter)));
         string[] titles=["1С:Предприятие","Конфигуратор","Хранилище конфигурации"];
         for(int i=0;i<3;i++)
         {
@@ -110,6 +111,8 @@ static class Editor
             if (b.BackupDir=="") throw new InvalidDataException("Укажите каталог для копий.");
             if (loaded)
             {
+                for(int i=0;i<3;i++)
+                    if(users[i].Text=="" || pass[i].Password!="")b.PasswordsToEnter&=~(PasswordHint)(1<<i);
                 Login Read(int i) => new(){Name=users[i].Text,Password=pass[i].Password};
                 if (users.All(x=>x.Text=="") && pass.All(x=>x.Password=="")) b.Cipher=null;
                 else

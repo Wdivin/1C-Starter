@@ -17,6 +17,7 @@ static class Tests
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--preview-legacy"]){ExchangeChecks.LocalPreview();return;}
         if (args is ["--test85"]) { Test85.Run(); return; }
         if (args is ["--copies85"]) { Test85.CheckCopies(); return; }
         if (args is ["--metadata"]) { Test85.CheckMetadata(); return; }
@@ -95,6 +96,7 @@ static class Tests
         WorkspaceChecks.Run(snapshot);
         PlatformChecks.Run(snapshot.Bases[0]).GetAwaiter().GetResult();
         IntegrityChecks.Run().GetAwaiter().GetResult();
+        ExchangeChecks.Run();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         snapshot.Bases.AddRange(added);
         snapshot.Bases[0].Folder=@"Базы\Рабочая";
