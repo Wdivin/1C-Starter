@@ -52,9 +52,10 @@ public partial class Main : Window
             if(AtRow(e) is ListViewItem row && !row.IsSelected)Bases.SelectedItem=row.Content;
         };
         PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
-        Closing+=(_,e)=>{ if(busy){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
+        Closing+=(_,e)=>{ if(busy || scheduledKey!=null){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
         Loaded+=(_,_)=>{Refresh(); Bases.Focus(); Guard(()=>Update(false));};
         InitChecks();
+        InitSchedules();
     }
     ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;
     void ShowAddress()
@@ -136,6 +137,7 @@ public partial class Main : Window
             var previous=list.Bases.Find(x=>x.Id==b.Id);
             Store.Save(copy);
             list=copy;
+            ApplyScheduleEdits(b);
             if(previous!=null && (previous.Config!=b.Config || previous.Release!=b.Release || previous.Key!=b.Key))
                 configs.Forget(b);
             if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
@@ -198,6 +200,7 @@ public partial class Main : Window
     }
     void StartSession(Base b,ProcessStartInfo info)
     {
+        CheckNotScheduled(b);
         try {Process.Start(info)?.Dispose();}
         catch(System.ComponentModel.Win32Exception ex)
         {
@@ -318,6 +321,7 @@ public partial class Main : Window
         Link(files,"Восстановить список…",RestoreList,"Ctrl+R");
         Link(files,"Открыть папку сохранений",()=>{Directory.CreateDirectory(Snapshots);Explorer(Snapshots);});
         var service=Menu("Сервис");
+        Link(service,"Расписание копий…",ScheduleOverview);
         Link(service,"Свернуть в трей",HideToTray);
         Link(service,"Очистить кеш…",ClearCache);
         Link(service,"Установленные платформы…",ShowPlatforms);

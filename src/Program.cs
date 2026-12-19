@@ -5,6 +5,16 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--scheduled"])
+        {
+            try {Environment.ExitCode=WindowsSchedule.RunHidden();}
+            catch(Exception ex)
+            {
+                Environment.ExitCode=1;
+                try {Schedules.Alert(ex.Message);}catch { /* No UI in the Windows task. */ }
+            }
+            return;
+        }
         try
         {
             if(args is ["--install", var pid]) { Updates.Install(int.Parse(pid));return; }
@@ -46,6 +56,6 @@ internal static class Program
     static FileStream? OpenLock()
     {
         try{return File.Open(Path.Combine(Data,"session.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
-        catch(IOException){Tell("Список уже открыт или папка стартера недоступна для записи.");return null;}
+        catch(IOException){Tell("Список уже открыт, выполняется резервная копия или папка недоступна для записи.");return null;}
     }
 }

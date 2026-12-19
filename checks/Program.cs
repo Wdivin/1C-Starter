@@ -17,6 +17,9 @@ static class Tests
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--windows-task",var exe]){ScheduleChecks.WindowsTest(exe);return;}
+        if(args is ["--timed-task",var published]){ScheduleChecks.WindowsTest(published,true);return;}
+        if(args is ["--schedule85"]){ScheduleChecks.TrayTest();return;}
         if(args is ["--preview-legacy"]){ExchangeChecks.LocalPreview();return;}
         if (args is ["--test85"]) { Test85.Run(); return; }
         if (args is ["--copies85"]) { Test85.CheckCopies(); return; }
@@ -102,6 +105,7 @@ static class Tests
         PlatformChecks.Run(snapshot.Bases[0]).GetAwaiter().GetResult();
         IntegrityChecks.Run().GetAwaiter().GetResult();
         ArchiveChecks.Run().GetAwaiter().GetResult();
+        ScheduleChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         UserBatchChecks.Run(snapshot);

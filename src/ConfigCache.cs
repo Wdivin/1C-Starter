@@ -62,6 +62,11 @@ public partial class Main
 
     async Task CheckConfiguration(Base b,bool manual,CancellationToken cancel)
     {
+        if(scheduledKey!=null && b.Key.Equals(scheduledKey,StringComparison.OrdinalIgnoreCase))
+        {
+            if(manual)Tell("Дождитесь завершения резервного копирования.");
+            return;
+        }
         if(!checking.Add(b.Id))return;
         CheckChanged?.Invoke(b.Id);
         try

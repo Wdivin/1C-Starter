@@ -12,6 +12,7 @@ sealed class PlanEditor
     readonly Base source;
     readonly Button remove;
     readonly TextBlock preview=Label("");
+    readonly Button schedule;
     bool updating;
     public FrameworkElement View {get;}
     public BackupPlan Active=>plans[selector.SelectedIndex];
@@ -21,6 +22,14 @@ sealed class PlanEditor
         source=b;
         plans=Clone(b.BackupPlans);
         if(plans.Count==0)plans.Add(BackupPlan.Default(b));
+        foreach(var plan in plans)plan.Schedule=Schedules.Find(b,plan)?.Rule;
+        schedule=Btn("",()=>{
+            var edited=ScheduleDialog.Edit(Active.Name,Active.Schedule);
+            if(!edited.Accepted)return;
+            Active.Schedule=edited.Rule;
+            Active.ScheduleEdited=true;
+            ShowSchedule();
+        });
         var add=Btn("+",()=>{
             var copy=Clone(Active);
             copy.Id=Guid.NewGuid();
@@ -41,7 +50,7 @@ sealed class PlanEditor
         DockPanel.SetDock(buttons,Dock.Right);
         bar.Children.Add(buttons);bar.Children.Add(selector);
         var section=Stack(Header("Резервное копирование"),Field("Сценарий",bar),
-            Field("Название",name),Field("Формат",format),tool,Field("Префикс",prefix),
+            Field("Название",name),Field("Расписание",schedule),Field("Формат",format),tool,Field("Префикс",prefix),
             Field("Шаблон имени",template),Label("{Prefix}   {IBName}   {Date}   {Time}   {Script}   {Version}"),preview,
             Field("Хранить копий",limit),Label("0 — без лимита. Лимит действует отдельно для каждого каталога."),
             Field("Каталог",dirs[0],Browse(dirs[0])),
@@ -53,6 +62,11 @@ sealed class PlanEditor
         foreach(var t in dirs.Concat([name,prefix,template,limit]))t.TextChanged+=(_,_)=>ReadFields();
         format.SelectionChanged+=(_,_)=>{ReadFields();ShowTool();};
         Select(Math.Max(0,plans.FindIndex(p=>p.Id==b.SelectedPlan)));
+    }
+    void ShowSchedule()
+    {
+        schedule.Content=(Active.Schedule?.Summary??"Не задано")+"…";
+        schedule.ToolTip="Дни, время, повторы и пропущенные запуски на этом компьютере";
     }
     void ShowTool()
     {
@@ -88,6 +102,7 @@ sealed class PlanEditor
         var p=Active;
         name.Text=p.Name;prefix.Text=p.Prefix;template.Text=p.Template;
         format.SelectedItem=p.Format;limit.Text=p.Keep.ToString();
+        ShowSchedule();
         for(int i=0;i<dirs.Length;i++)dirs[i].Text=p.Folders.ElementAtOrDefault(i)??"";
         updating=false;
         ReadFields();

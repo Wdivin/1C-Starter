@@ -50,7 +50,13 @@ static partial class Backup
         info.WindowStyle=ProcessWindowStyle.Hidden;
         using var process=Process.Start(info)??throw new IOException("Не удалось запустить 1С.");
         await process.WaitForExitAsync();
-        if(process.ExitCode!=0)throw new IOException($"Ошибка 1С ({process.ExitCode}). Журнал, если он создан:\n{log}");
+        if(process.ExitCode!=0)
+        {
+            var reason=File.Exists(log)?File.ReadAllText(log):"";
+            if(Regex.IsMatch(reason,"монопольн|занята другим|активны[ех] сеанс|exclusive (access|lock)|active sessions",RegexOptions.IgnoreCase))
+                throw new DatabaseBusyException("База занята. Журнал 1С: "+log);
+            throw new IOException($"Ошибка 1С ({process.ExitCode}). Журнал, если он создан:\n{log}");
+        }
         try { File.Delete(log); } catch (IOException) { }
     }
     internal static void Transfer(Stream input,Stream output,long size,string stage,IProgress<BackupStep>? progress)

@@ -42,6 +42,8 @@ static class UiSmoke
         Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы");
         Modal(main.ShowPlatforms,"Установленные платформы");
         Modal(Main.ArchiverSettings,"Архиваторы");
+        Modal(main.ScheduleOverview,"Расписание копий");
+        Modal(()=>ScheduleDialog.Edit("Ночная",new ScheduleRule()),"Расписание · Ночная");
         Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы");
         var original=File.ReadAllText(Store.FileName);
         Modal(()=>InvokeMenu("Убрать из списка…"),"Защита рабочей базы",window=>{

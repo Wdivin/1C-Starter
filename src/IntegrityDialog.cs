@@ -23,6 +23,7 @@ public partial class Main
     async Task IntegrityDialog()
     {
         var b=Current;
+        CheckNotScheduled(b);
         if(checking.Any(id=>list.Bases.Any(x=>x.Id==id && string.Equals(x.Key,b.Key,StringComparison.OrdinalIgnoreCase))))
             throw new InvalidOperationException("Дождитесь завершения чтения конфигурации этой базы.");
         IntegrityTarget? target=null;

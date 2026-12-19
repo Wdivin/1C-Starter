@@ -39,6 +39,7 @@ public partial class Main
     async Task BackupDialog(bool restore)
     {
         var b=Clone(Current);
+        CheckNotScheduled(b);
         if(checking.Contains(b.Id))throw new InvalidOperationException("Дождитесь завершения чтения конфигурации в карточке базы.");
         if(!restore)
         {
@@ -46,6 +47,7 @@ public partial class Main
             var plan=BackupPlan.Active(b);
             var accounts=BackupPlan.IsArchive(plan.Format)?new Accounts():Credentials(b);
             Commit(x=>x.Bases[x.Bases.FindIndex(y=>y.Id==b.Id)]=b,b.Id);
+            ApplyScheduleEdits(b);
             HistoryEntry? result=null;
             await WithProgress("Резервное копирование",async p=>result=await Backup.Save(b,accounts,plan,p));
             Tell($"Копия готова · {result!.Size}\n\n"+string.Join("\n",result.Files.Select(x=>Full(x.Path))));
@@ -179,6 +181,7 @@ public partial class Main
     }
     async Task CopyDialog(Base b,Selection? selected)
     {
+        CheckNotScheduled(b);
         if(checking.Contains(b.Id))throw new InvalidOperationException("Дождитесь завершения чтения конфигурации в карточке базы.");
         var copy=CopySettings(b,selected);
         if(copy==null)return;

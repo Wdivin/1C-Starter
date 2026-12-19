@@ -9,6 +9,9 @@ public sealed class BackupPlan
     public string Prefix {get;set;}="";
     public List<string> Folders {get;set;}=["Backups"];
     public int Keep {get;set;}
+    // A dialog draft only. Schedules and permissions are local to this installation.
+    internal ScheduleRule? Schedule {get;set;}
+    internal bool ScheduleEdited {get;set;}
 
     internal static bool IsArchive(string format)=>format is "ZIP" or "7z" or "RAR";
     internal static BackupPlan Default(Base b)=>new(){Format=b.Remote && IsArchive(b.Format)?"DT":b.Format,
@@ -51,13 +54,21 @@ record HistoryEntry(DateTimeOffset Created,Guid PlanId,string Scenario,string Pl
 {
     public string Date=>Created.LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
     public string Size=>Files.Count==0?"—":Cache.Format(Files[0].Length);
-    public string Status=>Error!=""?(Files.Count==0?"Ошибка":"Частично"):$"Готово · {Files.Count}";
-    public string Label=>Purpose=="План"?Scenario:Purpose;
+    public string Status=>Error.StartsWith("Пропущено")?"Пропуск":Error.StartsWith("Хранилище закрыто")?"Ожидает":
+        Error.StartsWith("База занята. Повтор")?"Повтор":Error!=""?(Files.Count==0?"Ошибка":"Частично"):$"Готово · {Files.Count}";
+    public string Label=>Purpose=="План"?Scenario:Purpose==Backup.Scheduled?"По времени · "+Scenario:Purpose;
     public string Details=>string.Join("\n",Files.Select(x=>x.Path))+(Error==""?"":"\n"+Error);
 }
 
 static partial class Backup
 {
+    internal const string Scheduled="Расписание";
+    internal static void LogSchedule(Base b,BackupPlan plan,string message)
+    {
+        var history=History(b);
+        history.Insert(0,new(DateTimeOffset.Now,plan.Id,plan.Name,b.Version,plan.Format,Scheduled,[],message));
+        Atomic(Index(b),JsonSerializer.Serialize(history,Json));
+    }
     static string Index(Base b)=>Path.Combine(Data,"BackupHistory",b.Id.ToString("D")+".json");
     public static List<HistoryEntry> History(Base b)=>File.Exists(Index(b))
         ? JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(Index(b)),Json)??throw new InvalidDataException("Повреждена история копий.")
@@ -99,7 +110,7 @@ static partial class Backup
         foreach(string dir in plan.Folders.Select(x=>Path.TrimEndingDirectorySeparator(Full(x))))
         {
             int safe=0;
-            foreach(var entry in history.Where(x=>x.PlanId==plan.Id && x.Format==plan.Format && x.Purpose=="План" && x.Error==""))
+            foreach(var entry in history.Where(x=>x.PlanId==plan.Id && x.Format==plan.Format && x.Purpose is "План" or Scheduled && x.Error==""))
             {
                 foreach(var file in entry.Files.ToArray())
                 {
@@ -132,6 +143,7 @@ static partial class Backup
         var now=DateTimeOffset.Now;
         var files=new List<BackupFile>();
         var errors=new List<string>();
+        Exception? exportFailure=null;
         var platform=b.Version;
         string name=plan.FileName(b,now.LocalDateTime);
         string[] destinations=plan.Folders.Select(Full).ToArray();
@@ -162,6 +174,7 @@ static partial class Backup
             catch(Exception ex)
             {
                 errors.Add(dir+" — "+ex.Message);
+                if(files.Count==0 && Directory.Exists(dir))exportFailure=ex;
                 // A failed export must not be retried against the live database for each mirror.
                 if(files.Count==0 && Directory.Exists(dir))break;
             }
@@ -170,9 +183,9 @@ static partial class Backup
         history.Insert(0,entry);
         Atomic(Index(b),JsonSerializer.Serialize(history,Json));
         if(errors.Count>0)
-            throw new IOException((files.Count==0?"Копия не создана.":"Создано частично. Файлы сохранены:\n"+string.Join("\n",files.Select(x=>x.Path)))+
-                "\n"+entry.Error+"\nСтарые копии не удалялись.");
-        if(purpose=="План" && plan.Keep>0)
+            throw new BackupAttemptException((files.Count==0?"Копия не создана.":"Создано частично. Файлы сохранены:\n"+string.Join("\n",files.Select(x=>x.Path)))+
+                "\n"+entry.Error+"\nСтарые копии не удалялись.",exportFailure);
+        if(purpose is "План" or Scheduled && plan.Keep>0)
         {
             progress?.Report(new("Проверка лимита хранения"));
             var warnings=new List<string>();
