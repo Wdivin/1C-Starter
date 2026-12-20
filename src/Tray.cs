@@ -8,35 +8,50 @@ public partial class Main
     bool minimizeToTray=!File.Exists(TraySetting) || File.ReadAllText(TraySetting).Trim()!="off";
     Forms.NotifyIcon? tray;
     Forms.ContextMenuStrip? trayMenu;
+    System.Drawing.Icon? trayIcon;
     WindowState previousState=WindowState.Normal;
+    internal bool TrayVisible=>tray?.Visible==true;
 
     void InitTray()
     {
+        SourceInitialized+=(_,_)=>EnsureTray();
         StateChanged+=(_,_)=>{
             if(WindowState!=WindowState.Minimized) previousState=WindowState;
             else if(minimizeToTray && !busy) Run(HideToTray);
         };
         Closed+=(_,_)=>{
             tray?.Dispose();
+            tray=null;
             trayMenu?.Dispose();
+            trayIcon?.Dispose();
         };
+    }
+
+    void EnsureTray()
+    {
+        if(tray!=null)return;
+        var uri=new Uri("/Starter;component/Starter.ico",UriKind.Relative);
+        using var stream=Application.GetResourceStream(uri).Stream;
+        trayIcon=new System.Drawing.Icon(stream,Forms.SystemInformation.SmallIconSize);
+        trayMenu=new Forms.ContextMenuStrip();
+        trayMenu.Opening+=(_,e)=>{
+            if(busy || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible && w is not GuideWindow))
+            {e.Cancel=true;return;}
+            RebuildTray();
+        };
+        tray=new Forms.NotifyIcon{Icon=trayIcon,Text="Стартер 1С",ContextMenuStrip=trayMenu};
+        tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left) ShowFromTray();};
+        RebuildTray();
+        tray.Visible=true;
     }
 
     void HideToTray()
     {
-        if(busy || !IsVisible) return;
-        if(tray==null)
-        {
-            trayMenu=new Forms.ContextMenuStrip();
-            trayMenu.Opening+=(_,_)=>RebuildTray();
-            tray=new Forms.NotifyIcon{Icon=System.Drawing.SystemIcons.Application,
-                Text="Стартер 1С",ContextMenuStrip=trayMenu};
-            tray.MouseClick+=(_,e)=>{if(e.Button==Forms.MouseButtons.Left) ShowFromTray();};
-        }
-        previousState=WindowState==WindowState.Minimized?previousState:WindowState;
-        RebuildTray();
-        tray.Visible=true;
+        if(busy || !IsVisible)return;
+        EnsureTray();
+        var restore=WindowState==WindowState.Minimized?previousState:WindowState;
         Hide();
+        previousState=restore;
     }
 
     internal static Base[] Recent(Library data)=>data.Bases.Where(b=>b.LastUsed.HasValue)
@@ -87,10 +102,19 @@ public partial class Main
 
     internal void ShowFromTray()
     {
-        Show();
-        WindowState=previousState;
+        if(OwnedWindows.OfType<Window>().LastOrDefault(w=>w.IsVisible && w is not GuideWindow) is {} dialog)
+        {
+            dialog.Activate();
+            return;
+        }
+        var restore=previousState;
+        if(!IsVisible || WindowState==WindowState.Minimized)
+        {
+            WindowState=restore;
+            if(!IsVisible)Show();
+            if(WindowState!=restore)WindowState=restore;
+        }
         Activate();
-        if(tray!=null)tray.Visible=false;
         Bases.Focus();
     }
 }

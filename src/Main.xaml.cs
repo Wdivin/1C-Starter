@@ -53,9 +53,33 @@ public partial class Main : Window
         };
         PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
         Closing+=(_,e)=>{ if(busy || scheduledKey!=null){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
-        Loaded+=(_,_)=>{Refresh(); Bases.Focus(); Guard(()=>Update(false));};
+        Loaded+=(_,_)=>{BeginSession();Bases.Focus();};
+        Closed+=(_,_)=>sessionRunning=false;
         InitChecks();
         InitSchedules();
+    }
+    bool sessionRunning;
+    event Action? SessionStarted;
+
+    internal void OpenAtStartup(StartMode mode)
+    {
+        if(mode==StartMode.Tray)
+        {
+            EnsureTray();
+            BeginSession();
+            return;
+        }
+        if(mode==StartMode.Maximized)WindowState=previousState=WindowState.Maximized;
+        Show();
+    }
+
+    void BeginSession()
+    {
+        if(sessionRunning)return;
+        sessionRunning=true;
+        Refresh();
+        Guard(()=>Update(false));
+        SessionStarted?.Invoke();
     }
     ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;
     void ShowAddress()

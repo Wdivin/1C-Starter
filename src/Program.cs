@@ -19,7 +19,7 @@ internal static class Program
         {
             if(args is ["--install", var pid]) { Updates.Install(int.Parse(pid));return; }
             Directory.CreateDirectory(Data);
-            using var single=OpenLock();
+            using var single=OpenLock(args is ["--autostart"]);
             if(single==null)return;
             var app=new Application {Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
             GuideWindow.Register();
@@ -49,14 +49,36 @@ internal static class Program
                 }
                 Store.Save(list);
             }
-            app.Run(new Main(list));
+            var main=new Main(list);
+            app.MainWindow=main;
+            app.Startup+=(_,_)=>{
+                main.OpenAtStartup(Startup.Mode);
+                Startup.Listen(main);
+            };
+            app.Run();
             Updates.OnExit();
         }
         catch(Exception ex){Tell(ex.Message,true);}
     }
-    static FileStream? OpenLock()
+    internal static FileStream? OpenLock(bool atLogon)
     {
-        try{return File.Open(Path.Combine(Data,"session.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
-        catch(IOException){Tell("Список уже открыт, выполняется резервная копия или папка недоступна для записи.");return null;}
+        bool retry=true;
+        while(true)
+        {
+            try{return File.Open(Path.Combine(Data,"session.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
+            catch(IOException ex) when(Schedules.IsBusy(ex))
+            {
+                // Both the backup task and the shortcut can be started at sign-in.
+                if(atLogon && (retry || WindowsSchedule.Running))
+                {
+                    retry=false;
+                    Thread.Sleep(500);
+                    continue;
+                }
+                if(!atLogon && !Startup.ActivateRunning())
+                    Tell("Список уже открыт или выполняется резервная копия.");
+                return null;
+            }
+        }
     }
 }

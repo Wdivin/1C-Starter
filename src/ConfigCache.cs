@@ -64,7 +64,7 @@ public partial class Main
     void InitChecks()
     {
         checkTimer.Tick+=(_,_)=>Guard(AutoCheck);
-        Loaded+=(_,_)=>{checkTimer.Start();Guard(AutoCheck);};
+        SessionStarted+=()=>{checkTimer.Start();Guard(AutoCheck);};
         Closed+=(_,_)=>{checkTimer.Stop();stopChecks.Cancel();vault.Dispose();};
     }
 

@@ -45,14 +45,17 @@ static class Test85
         Console.WriteLine($"Starter PID {gui.Id}: {gui.MainWindowTitle}");
     }
 
-    public static void CheckMetadata()
+    public static void CheckMetadata(string v85="8.5",string v83="8.3")
     {
+        if(!(v85=="8.5" || v85.StartsWith("8.5.")) || !(v83=="8.3" || v83.StartsWith("8.3.")))
+            throw new ArgumentException("Сначала укажите релиз 8.5, затем 8.3.");
         Root=Path.Combine(AppContext.BaseDirectory,"meta-"+Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Root);
         var bases=new Library();
         foreach(var line in new[]{"8.5","8.3"})
         {
-            var b=new Base{Name="Тест "+line,Folder="База "+line,Version=line};
+            var b=new Base{Name="Тест "+line,Folder="База "+line,Version=line=="8.5"?v85:v83};
+            b.Validate();
             Directory.CreateDirectory(Full(b.Folder));
             Console.WriteLine("Platform: "+Launch.Resolve(b,true));
             Backup.CreateEmpty(b).GetAwaiter().GetResult();

@@ -23,6 +23,13 @@ static class PlatformChecks
         file.Release="2.0";
         var cache=new ConfigCache();
         var denied=ConfigReader.Failure("Недостаточно прав для выполнения операции.");
+        const string unidentified="Пользователь ИБ не идентифицирован\r\n";
+        Verify(ConfigReader.Failure("Ошибка отправки запроса на сервер").Contains("соединения") &&
+            ConfigReader.Failure("Windows socket error 10013: access denied").Contains("сетевого") &&
+            ConfigReader.Failure("Access denied").Contains("Windows"),"network failure is not proof of missing 1C rights");
+        Verify(ConfigReader.Failure(unidentified,true).Contains("Windows") &&
+            ConfigReader.Failure(unidentified).Contains("Аутентификация") &&
+            !ConfigReader.Failure(unidentified).Contains("Windows"),"unidentified user differs from missing rights and license failures");
         cache.Record(file,null,denied);
         Verify(denied.Contains("прав") && cache.Get(file)?.Info==null && file.Config=="Вручную" && file.Release=="2.0","denied access preserves manual values");
         cache.SetAuto(file,true);
@@ -133,7 +140,7 @@ static class PlatformChecks
         foreach(var b in library.Bases)
         {
             var item=result.Get(b);
-            Verify(item?.Info==new ConfigInfo("Стартер"+b.Version.Replace(".",""),"2.7.19.508") && item.Confirmed!=null &&
+            Verify(item?.Info==new ConfigInfo(b==auto?"Стартер85":"Стартер83","2.7.19.508") && item.Confirmed!=null &&
                 item.Auto==(b==auto) && main.Bases.Items.OfType<Entry>().Any(e=>e.Item?.Id==b.Id && e.Release=="2.7.19.508"),
                 $"{b.Version} {(b==auto?"auto":"Ctrl+I")} metadata and list: {item?.Info} {item?.Error}");
         }

@@ -47,14 +47,14 @@ public sealed class BackupPlan
     }
 }
 
-record BackupStep(string Title,int? Percent=null);
+record BackupStep(string Title,int? Percent=null,ExportWait? Export=null);
 record BackupFile(string Path,long Length,string Hash);
 record HistoryEntry(DateTimeOffset Created,Guid PlanId,string Scenario,string Platform,string Format,
     string Purpose,List<BackupFile> Files,string Error="")
 {
     public string Date=>Created.LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
     public string Size=>Files.Count==0?"—":Cache.Format(Files[0].Length);
-    public string Status=>Error.StartsWith("Пропущено")?"Пропуск":Error.StartsWith("Хранилище закрыто")?"Ожидает":
+    public string Status=>Error.StartsWith("Выгрузка отменена")?"Отменено":Error.StartsWith("Пропущено")?"Пропуск":Error.StartsWith("Хранилище закрыто")?"Ожидает":
         Error.StartsWith("База занята. Повтор")?"Повтор":Error!=""?(Files.Count==0?"Ошибка":"Частично"):$"Готово · {Files.Count}";
     public string Label=>Purpose=="План"?Scenario:Purpose==Backup.Scheduled?"По времени · "+Scenario:Purpose;
     public string Details=>string.Join("\n",Files.Select(x=>x.Path))+(Error==""?"":"\n"+Error);
@@ -173,6 +173,12 @@ static partial class Backup
                     CopyFile(files[0],path,progress);
                     files.Add(files[0] with {Path=SavePath(path)});
                 }
+            }
+            catch(ExportCancelledException ex)
+            {
+                history.Insert(0,new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,[],ex.Message));
+                Atomic(Index(b),JsonSerializer.Serialize(history,Json));
+                throw;
             }
             catch(Exception ex)
             {

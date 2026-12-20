@@ -92,6 +92,17 @@ public partial class Main
     }
     void Settings()
     {
+        var shortcut=LogonShortcut.Current();
+        var logon=Check("Запускать при входе в Windows");
+        try {logon.IsChecked=shortcut.Enabled;}
+        catch(Exception ex) when(ex is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException)
+        {
+            logon.IsEnabled=false;
+            logon.Content="Автозапуск недоступен";
+            logon.ToolTip=ex.Message;
+        }
+        bool registered=logon.IsChecked==true;
+        var start=new ComboBox{ItemsSource=new[]{"Обычное окно","Развёрнутое окно","Свёрнуто в трей"},SelectedIndex=(int)Startup.Mode};
         var auto=Check("Автосохранение списка перед изменениями (50 последних копий)",list.AutoSave);
         var minimize=Check("При сворачивании убирать окно в трей",minimizeToTray);
         var source=Updates.Source;
@@ -101,7 +112,8 @@ public partial class Main
         void Toggle()=>path.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         mode.SelectionChanged+=(_,_)=>Toggle();
         Toggle();
-        Dialog("Настройки",Stack(minimize,Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),
+        Dialog("Настройки",Stack(Header("Запуск и окно"),Field("При запуске",start),logon,minimize,
+            Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),
             Header("Обновление стартера"),Field("Источник",mode),path,
             Label("Проверка при запуске, установка при выходе. Для обновлений из GitHub вход в аккаунт не требуется.")),
             ()=>{
@@ -110,6 +122,8 @@ public partial class Main
                 minimizeToTray=minimize.IsChecked==true;
                 Atomic(TraySetting,minimizeToTray?"on":"off");
                 Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>folder.Text.Trim(),_=>""};
+                Startup.Mode=(StartMode)start.SelectedIndex;
+                if(logon.IsEnabled && registered!=(logon.IsChecked==true))shortcut.Set(logon.IsChecked==true);
             },width:570,extra:Btn("Архиваторы…",ArchiverSettings));
     }
     async Task Update(bool manual)

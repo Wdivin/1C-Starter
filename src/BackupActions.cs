@@ -11,20 +11,37 @@ public partial class Main
         var watch=Stopwatch.StartNew();
         var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         timer.Tick+=(_,_)=>time.Text="Прошло "+watch.Elapsed.ToString(@"hh\:mm\:ss");
+        ExportWait? current=null;
+        var stop=new Button{Content="Остановить выгрузку…",Visibility=Visibility.Collapsed};
+        var footer=new DockPanel();
+        DockPanel.SetDock(stop,Dock.Right);
+        footer.Children.Add(stop);
+        footer.Children.Add(time);
         var progress=new Progress<BackupStep>(step=>{
             stage.Text=step.Title;
             bar.IsIndeterminate=step.Percent==null;
             bar.Value=step.Percent??0;
+            current=step.Export;
+            stop.Visibility=current?.Active==true?Visibility.Visible:Visibility.Collapsed;
         });
-        var content=Stack(stage,bar,time);
+        var content=Stack(stage,bar,footer);
         if(details!=null)content.Children.Add(details);
         var dialog=new Window{Owner=this,Title=title,Width=490,ResizeMode=ResizeMode.NoResize,
             SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Content=new Border{Padding=new Thickness(14),Child=content}};
         dialog.Closing+=(_,e)=>e.Cancel=busy;
+        stop.Click+=(_,_)=>{
+            var export=current;
+            if(export?.Active!=true)return;
+            if(MessageBox.Show(dialog,"Завершить процесс Конфигуратора, выполняющий выгрузку?\n\n"+
+                "Неполный файл будет удалён. Предыдущие копии сохранятся. База может оставаться занятой ещё некоторое время.",
+                "Остановка выгрузки",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)
+                export.RequestStop();
+        };
         dialog.Show();
         timer.Start();
         try{await Work(title,()=>Task.Run(()=>operation(progress)));}
+        catch(ExportCancelledException ex){Status.Text=ex.Message;throw;}
         finally {timer.Stop();dialog.Close();}
     }
 

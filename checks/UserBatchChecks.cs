@@ -23,8 +23,34 @@ static class UserBatchChecks
         }
     }
 
+    public static Base WindowsServerProfile(Base item)
+    {
+        var list=new Library{Bases=[item]};
+        using var vault=new Vault();
+        var editor=new UserEditor(item,vault.Open(item));
+        var windows=Controls<CheckBox>(editor.View).Single();
+        windows.IsChecked=true;
+        windows.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        editor.Apply(item,list,vault);
+        var restored=StoreRoundTrip(list).Bases.Single();
+        var accounts=vault.Open(restored);
+        var reopened=new UserEditor(restored,accounts);
+        Check(restored.WindowsAuth && restored.Cipher==null && accounts.Windows &&
+            Controls<CheckBox>(reopened.View).Single().IsChecked==true &&
+            Controls<PasswordBox>(reopened.View).Take(2).All(x=>!x.IsEnabled),
+            "Windows authentication survives closing and reopening the profile");
+        foreach(bool designer in new[]{false,true})
+        {
+            var args=Launch.Build(restored,accounts,designer).ArgumentList;
+            Check(args.SequenceEqual(new[]{designer?"DESIGNER":"ENTERPRISE","/S",item.Address,"/WA+"}),
+                "server "+args[0]+" uses Windows authentication without explicit credentials");
+        }
+        return restored;
+    }
+
     public static void Run(Library sample)
     {
+        WindowsServerProfile(new Base{Name="Server",Remote=true,Server="test",Catalog="demo",Platform=Full("1cv8.exe")});
         var data=new Library();
         var b=Clone(sample.Bases.First());
         data.Bases.Add(b);

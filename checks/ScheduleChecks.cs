@@ -102,10 +102,9 @@ static class ScheduleChecks
         Store.Save(new Library{Bases=[b]});
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         var main=new Main(Store.Read(Store.FileName));
-        main.Show();
-        main.WindowState=WindowState.Minimized;
-        Check(!main.IsVisible,"hidden in tray");
         Schedules.Write([job]);
+        main.OpenAtStartup(StartMode.Tray);
+        Check(!main.IsVisible && main.TrayVisible,"started directly in tray");
         var loop=new DispatcherFrame();
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(500)};
         timer.Tick+=(_,_)=>{
@@ -118,8 +117,11 @@ static class ScheduleChecks
         Check(Schedules.State(job)?.Phase==JobPhase.Done,"timed DT in tray");
         var entry=Backup.History(b).Single();
         var copy=Backup.NewBase(b,"Проверка восстановления","Восстановление","Тест");
-        Backup.CreateCopy(b,new(),copy,Backup.Verified(entry.Files.Single())).GetAwaiter().GetResult();
-        var after=ConfigReader.Read(copy,new(),default).GetAwaiter().GetResult();
+        // The tray can install a UI synchronization context even without a visible WPF window.
+        var after=Task.Run(async()=>{
+            await Backup.CreateCopy(b,new(),copy,Backup.Verified(entry.Files.Single()));
+            return await ConfigReader.Read(copy,new(),default);
+        }).GetAwaiter().GetResult();
         Check(before==after,"8.5 scheduled DT restore and configuration check");
         main.Close();
         app.Shutdown();

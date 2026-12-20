@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <SolidColorBrush x:Key="Blue" Color="#206391"/>
  <Style TargetType="Window">
+   <Setter Property="Icon" Value="/Starter;component/Starter.ico"/>
    <Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/>
    <Setter Property="Background" Value="#F1F1F1"/><Setter Property="Foreground" Value="#202225"/>
    <Setter Property="UseLayoutRounding" Value="True"/>

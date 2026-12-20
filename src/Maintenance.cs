@@ -34,7 +34,7 @@ static partial class Backup
                     (false,".cf") => "/DumpCfg", _ => "/DumpIB"
                 };
                 var info = Launch.Build(b,accounts,true,operation,restore ? path : temp,log);
-                await RunDesigner(info,log);
+                await RunDesigner(info,log,restore?null:temp,progress);
                 if(!restore && !File.Exists(temp))throw new IOException("Конфигуратор не создал файл выгрузки.");
             }
             if (!restore)
@@ -45,11 +45,13 @@ static partial class Backup
         }
         finally { if (!restore) File.Delete(temp); }
     }
-    static async Task RunDesigner(ProcessStartInfo info,string log)
+    static async Task RunDesigner(ProcessStartInfo info,string log,string? export=null,IProgress<BackupStep>? progress=null)
     {
         info.WindowStyle=ProcessWindowStyle.Hidden;
         using var process=Process.Start(info)??throw new IOException("Не удалось запустить 1С.");
-        await process.WaitForExitAsync();
+        if(export!=null && progress!=null)
+            await new ExportWait().Wait(process,export,progress);
+        else await process.WaitForExitAsync();
         if(process.ExitCode!=0)
         {
             var reason=File.Exists(log)?File.ReadAllText(log):"";

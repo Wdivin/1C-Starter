@@ -28,7 +28,7 @@ public partial class Main
     void InitSchedules()
     {
         scheduleTimer.Tick+=(_,_)=>Guard(Poll);
-        Loaded+=(_,_)=>{
+        SessionStarted+=()=>{
             scheduleTimer.Start();
             Run(()=>{
                 if(!File.Exists(Schedules.Notice))return;
@@ -49,7 +49,7 @@ public partial class Main
         {
             foreach(var job in Schedules.Jobs())
             {
-                if(!IsLoaded || busy || !IsEnabled || OwnedWindows.Cast<Window>().Any(w=>w is not GuideWindow))break;
+                if(!sessionRunning || busy || !IsEnabled || OwnedWindows.Cast<Window>().Any(w=>w is not GuideWindow))break;
                 var b=list.Bases.Find(x=>x.Id==job.BaseId);
                 var plan=b?.BackupPlans.Find(x=>x.Id==job.PlanId);
                 if(b==null || plan==null || !job.Matches(b,plan) ||

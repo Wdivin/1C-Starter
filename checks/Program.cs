@@ -14,9 +14,29 @@ static class Tests
         if(!ok)throw new Exception(what);
         Console.WriteLine("OK  "+what);
     }
+    static async Task ServerCopy(Base server,Accounts accounts,ConfigInfo expected,bool dtOnly)
+    {
+        Console.WriteLine($"Test directory: {Root}");
+        using var monitor=new ExportMonitor();
+        var dt=await Backup.Save(server,accounts,new BackupPlan{Format="DT"},monitor);
+        var file=Backup.Verified(dt.Files.Single());
+        Console.WriteLine($"OK  DT and SHA-256, {dt.Size}");
+        if(dtOnly)return;
+        var cf=await Backup.Save(server,accounts,new BackupPlan{Format="CF"},monitor);
+        Backup.Verified(cf.Files.Single());
+        Console.WriteLine($"OK  CF and SHA-256, {cf.Size}");
+        var copy=Backup.NewBase(server,"Restored","Restored","Tests");
+        await Backup.CreateCopy(server,accounts,copy,file,monitor);
+        Console.WriteLine("OK  DT restored to new file database");
+        copy.WindowsAuth=server.WindowsAuth;
+        var actual=await ConfigReader.Read(copy,accounts,default);
+        Assert(actual==expected,"restored configuration name and version match server");
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--wait-fixture"]){Console.ReadLine();return;}
         if(args is ["--windows-task",var exe]){ScheduleChecks.WindowsTest(exe);return;}
         if(args is ["--timed-task",var published]){ScheduleChecks.WindowsTest(published,true);return;}
         if(args is ["--schedule85"]){ScheduleChecks.TrayTest();return;}
@@ -24,8 +44,37 @@ static class Tests
         if (args is ["--test85"]) { Test85.Run(); return; }
         if (args is ["--copies85"]) { Test85.CheckCopies(); return; }
         if (args is ["--metadata"]) { Test85.CheckMetadata(); return; }
+        if (args is ["--metadata",var v85,var v83]) { Test85.CheckMetadata(v85,v83); return; }
+        if (args is ["--metadata",..])throw new ArgumentException("--metadata [VERSION_8.5 VERSION_8.3]");
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        if(args is ["--startup"]) {StartupChecks.Run();return;}
+        if(args is ["--server-windows",..])
+        {
+            if(args.Length!=4 && !(args.Length==5 && args[4] is "--read" or "--dt" or "--copy"))
+                throw new ArgumentException("--server-windows SERVER CATALOG VERSION [--read|--dt|--copy]");
+            var item=UserBatchChecks.WindowsServerProfile(new Base{
+                Name="Server",Remote=true,Server=args[1],Catalog=args[2],Version=args[3],Kind=BaseKind.Test
+            });
+            Console.WriteLine(Launch.Resolve(item,true));
+            if(args.Length==4)return;
+            using var key=new Vault();
+            Console.WriteLine(Diagnostics.Connection(item,default).GetAwaiter().GetResult());
+            try
+            {
+                var accounts=key.Open(item);
+                var config=ConfigReader.Read(item,accounts,default).GetAwaiter().GetResult();
+                Console.WriteLine($"OK  {config.Name} {config.Version}");
+                if(args[4]!="--read")ServerCopy(item,accounts,config,args[4]=="--dt").GetAwaiter().GetResult();
+            }
+            catch(ExportCancelledException ex){Console.Error.WriteLine(ex.Message);Environment.ExitCode=2;}
+            catch(Exception e) when(e is IOException or TimeoutException)
+            {
+                Console.Error.WriteLine(e.Message);
+                Environment.ExitCode=1;
+            }
+            return;
+        }
         if(args is ["--audit"]){AuditChecks.Run().GetAwaiter().GetResult();return;}
         if(args is ["--archives",var rar])
         {
@@ -84,6 +133,7 @@ static class Tests
         Backup.Extract(file,dest);
         Assert(File.ReadAllText(Path.Combine(dest,"1Cv8.1CD"))=="test file content","zip roundtrip");
         BackupChecks.Run(b).GetAwaiter().GetResult();
+        ExportChecks.Run().GetAwaiter().GetResult();
         var cache=Full(b.Id.ToString());
         Directory.CreateDirectory(cache);
         File.WriteAllText(Path.Combine(cache,"keep.pfl"),"profile");

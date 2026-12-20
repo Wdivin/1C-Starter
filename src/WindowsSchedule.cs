@@ -6,6 +6,17 @@ namespace Starter;
 static class WindowsSchedule
 {
     internal static string Name=>"1C-Starter-"+Schedules.Instance;
+    // Exists only while a hidden scheduler for this copy owns or is opening the list.
+    internal static string RunningMarker=>@"Local\"+Name+"-Scheduled";
+    internal static bool Running
+    {
+        get
+        {
+            if(!EventWaitHandle.TryOpenExisting(RunningMarker,out var marker))return false;
+            marker.Dispose();
+            return true;
+        }
+    }
     internal static bool Enabled=>File.Exists(Schedules.EnabledFile);
     static dynamic RootFolder()
     {
@@ -82,6 +93,7 @@ static class WindowsSchedule
     public static int RunHidden()
     {
         if(!Enabled || !File.Exists(Store.FileName))return 0;
+        using var marker=new EventWaitHandle(false,EventResetMode.ManualReset,RunningMarker);
         FileStream session;
         try {session=File.Open(Path.Combine(Data,"session.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}
         catch(IOException ex) when(Schedules.IsBusy(ex)){return 0;}

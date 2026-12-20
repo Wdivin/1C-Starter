@@ -193,5 +193,11 @@ public partial class Main
         };
         try {card.ShowDialog();}
         finally {CheckChanged-=ShowCheck;cancel.Cancel();}
+        if(IsVisible && Selected?.Id==b.Id)
+        {
+            // Keep logical focus even if another app currently owns the keyboard.
+            System.Windows.Input.FocusManager.SetFocusedElement(this,Bases);
+            if(IsActive)Bases.Focus();
+        }
     }
 }

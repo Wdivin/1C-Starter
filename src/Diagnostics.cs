@@ -40,6 +40,7 @@ static class Diagnostics
         catch(DirectoryNotFoundException){return "Каталог базы не найден. Проверьте путь.";}
         catch(UnauthorizedAccessException){return "Нет прав на чтение файла.";}
         catch(SocketException e) when(e.SocketErrorCode==SocketError.HostNotFound){return "Не найден сервер. Проверьте его имя и сеть.";}
+        catch(SocketException e) when(e.SocketErrorCode==SocketError.AccessDenied){return "Windows запретила сетевое подключение. Проверьте ограничения среды запуска.";}
         catch(SocketException e){return "Нет соединения с портом кластера. Проверьте сеть и порт. "+e.SocketErrorCode;}
         catch(OperationCanceledException) when(!token.IsCancellationRequested){return "Сервер не ответил за 4 секунды.";}
         catch(TimeoutException){return "Каталог не ответил за 5 секунд.";}
@@ -67,16 +68,24 @@ static class ConfigReader
         throw new InvalidDataException("1С не вернула название конфигурации.");
     }
 
-    internal static string Failure(string log)
+    internal static string Failure(string log,bool windowsAuth=false)
     {
         string s=log.ToLowerInvariant();
+        if(s.Contains("пользователь иб не идентифицирован") || s.Contains("infobase user is not identified"))
+            return windowsAuth
+                ? "1С не распознала пользователя Windows. Проверьте привязку учётной записи в этой базе."
+                : "1С не распознала пользователя базы. Проверьте вход в Конфигуратор в разделе «Аутентификация» (F2).";
         if(s.Contains("лиценз") || s.Contains("license"))return "1С не получила лицензию.";
         if(s.Contains("парол") || s.Contains("аутентиф") || s.Contains("password") || s.Contains("authentication"))
             return "1С отклонила вход. Проверьте данные Конфигуратора в свойствах.";
-        if(s.Contains("прав") || s.Contains("доступ запрещ") || s.Contains("permission") || s.Contains("access denied"))
-            return "Недостаточно прав на чтение конфигурации.";
         if(s.Contains("монопольн") || s.Contains("блокиров") || s.Contains("locked"))
             return "База заблокирована или занята. Повторите позже.";
+        if(s.Contains("сокет") || s.Contains("socket") || s.Contains("tcp://") || s.Contains("10013"))
+            return "Ошибка сетевого подключения к 1С. Проверьте доступ к серверу из среды запуска.";
+        if(Regex.IsMatch(s,@"\bправ(а|ами|ом|о)?\b") || s.Contains("permission to read"))
+            return "Недостаточно прав на чтение конфигурации.";
+        if(s.Contains("доступ запрещ") || s.Contains("отказано в доступе") || s.Contains("permission denied") || s.Contains("access denied"))
+            return "Отказано в доступе. Проверьте ограничения Windows и права пользователя 1С.";
         if(s.Contains("верси") || s.Contains("version"))return "Проверьте совместимость версии клиента с базой и сервером.";
         if(s.Contains("соединен") || s.Contains("сервер") || s.Contains("server"))
             return "Ошибка соединения с 1С. Проверьте сервер, порт и имя базы.";
@@ -121,7 +130,7 @@ static class ConfigReader
             if(p.ExitCode!=0 || !File.Exists(xml))
             {
                 string details=File.Exists(log)?File.ReadAllText(log):"";
-                throw new IOException(Failure(details)+$" Код 1С: {p.ExitCode}.");
+                throw new IOException(Failure(details,b.WindowsAuth)+$" Код 1С: {p.ExitCode}.");
             }
             return Parse(xml);
         }

@@ -12,10 +12,11 @@ static class UiSmoke
         var app=Application.Current;
         main.Show();
         main.UpdateLayout();
+        if(!main.TrayVisible || main.Icon==null)throw new Exception("Missing icon on startup");
         main.WindowState=WindowState.Minimized;
         if(main.IsVisible)throw new Exception("Tray minimize failed");
         main.ShowFromTray();
-        if(!main.IsVisible || main.WindowState==WindowState.Minimized)throw new Exception("Tray restore failed");
+        if(!main.IsVisible || main.WindowState==WindowState.Minimized || !main.TrayVisible)throw new Exception("Tray restore failed");
         Console.WriteLine("OK  tray minimize and restore");
         void Modal(Action open,string title,Action<Window>? inspect=null)
         {
@@ -60,7 +61,16 @@ static class UiSmoke
         help.Close();
         Console.WriteLine("OK  help menu, search, reset");
         Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы");
+        if(!main.Bases.IsKeyboardFocusWithin && (main.IsActive || FocusManager.GetFocusedElement(main)!=main.Bases))
+            throw new Exception("List did not regain focus after Ctrl+I");
+        Console.WriteLine("OK  list focus after closing the base card");
         Modal(main.ShowPlatforms,"Установленные платформы");
+        Modal(()=>Find(Find(main.Menus,"Сервис"),"Настройки…").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),"Настройки",window=>{
+            var body=(StackPanel)((DockPanel)window.Content).Children[1];
+            if(!body.Children.OfType<CheckBox>().Any(x=>x.Content as string=="Запускать при входе в Windows") ||
+                !body.Children.OfType<DockPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Any(c=>c.Items.Contains("Свёрнуто в трей")))
+                throw new Exception("Missing startup settings");
+        });
         Modal(Main.ArchiverSettings,"Архиваторы");
         Modal(main.ScheduleOverview,"Расписание копий",window=>{
             PressHelp(window);
