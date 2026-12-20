@@ -1,4 +1,6 @@
 using Forms=System.Windows.Forms;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 
 namespace Starter;
@@ -11,6 +13,7 @@ public partial class Main
     bool minimizeToTray=!File.Exists(TraySetting) || File.ReadAllText(TraySetting).Trim()!="off";
     bool minimizeAfterLaunch=File.Exists(MinimizeAfterLaunchSetting) && File.ReadAllText(MinimizeAfterLaunchSetting).Trim()=="on";
     bool exitRequested;
+    bool restoring;
     Forms.NotifyIcon? tray;
     Forms.ContextMenuStrip? trayMenu;
     System.Drawing.Icon? trayIcon;
@@ -31,7 +34,7 @@ public partial class Main
         SourceInitialized+=(_,_)=>EnsureTray();
         StateChanged+=(_,_)=>{
             if(WindowState!=WindowState.Minimized) previousState=WindowState;
-            else if(minimizeToTray && !busy) Run(HideToTray);
+            else if(minimizeToTray && !busy && !restoring) Run(HideToTray);
         };
         Closed+=(_,_)=>{
             tray?.Dispose();
@@ -170,21 +173,43 @@ public partial class Main
         Command("Выход",ExitApplication);
     }
 
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    const int RestoreWindow=9; // SW_RESTORE
+
+    static void BringForward(Window window)
+    {
+        var handle=new WindowInteropHelper(window).Handle;
+        window.Activate();
+        if(GetForegroundWindow()==handle || window.Topmost)return;
+
+        // A restore can leave the window behind the app that was just launched.
+        // Raise it for this explicit request only. Never keep it pinned or poll for focus.
+        try {window.Topmost=true;}
+        finally {window.Topmost=false;}
+        window.Activate();
+    }
+
     internal void ShowFromTray()
     {
         if(OwnedWindows.OfType<Window>().LastOrDefault(w=>w.IsVisible && w is not GuideWindow) is {} dialog)
         {
-            dialog.Activate();
+            BringForward(dialog);
             return;
         }
         var restore=previousState;
-        if(!IsVisible || WindowState==WindowState.Minimized)
+        restoring=true;
+        try
         {
-            WindowState=restore;
             if(!IsVisible)Show();
+            // WPF can report Normal while Windows still considers the HWND iconic.
+            var handle=new WindowInteropHelper(this).Handle;
+            if(IsIconic(handle))ShowWindow(handle,RestoreWindow);
             if(WindowState!=restore)WindowState=restore;
         }
-        Activate();
+        finally {restoring=false;}
+        BringForward(this);
         Bases.Focus();
     }
 }

@@ -80,11 +80,9 @@ static class Test85
         PlatformChecks.RunMetadataUI(bases);
     }
 
-    public static void CheckCopies()
+    internal static (Base Source,string Title,string Marker) CreateMarked(string branch)
     {
-        Root=Path.Combine(AppContext.BaseDirectory,"copy85-"+Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(Root);
-        var source=new Base{Name="Проверка 8.5",Folder="Тест 85",Version="8.5",Bits="x64"};
+        var source=new Base{Name="Проверка "+branch,Folder="Тест "+branch.Replace(".",""),Version=branch,Bits="x64"};
         Directory.CreateDirectory(Full(source.Folder));
         var progress=new Steps();
         Backup.CreateEmpty(source,progress).GetAwaiter().GetResult();
@@ -104,6 +102,15 @@ static class Test85
         var update=Launch.Build(source,new(),true);
         update.ArgumentList.Add("/UpdateDBCfg");
         Batch(update,Full("Update.log"));
+        return (source,title,marker);
+    }
+
+    public static void CheckCopies()
+    {
+        Root=Path.Combine(AppContext.BaseDirectory,"copy85-"+Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Root);
+        var (source,title,marker)=CreateMarked("8.5");
+        var progress=new Steps();
         var library=new Library{Bases=[source]};
         Store.Save(library);
         var copy=Backup.NewBase(source,"Новая база","Новая база","Копии");

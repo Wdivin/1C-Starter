@@ -76,6 +76,11 @@ static class UiSmoke
             if(!body.Children.OfType<CheckBox>().Any(x=>x.Content as string=="Запускать при входе в Windows") ||
                 !body.Children.OfType<DockPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Any(c=>c.Items.Contains("Свёрнуто в трей")))
                 throw new Exception("Missing startup settings");
+            PressHelp(window);
+            var topic=window.OwnedWindows.OfType<GuideWindow>().Single();
+            if(topic.Navigation.SelectedItem is not HelpTopic current || !current.Matches("Сворачивать после запуска базы"))
+                throw new Exception("Settings help must describe automatic minimization");
+            topic.Close();
         });
         Modal(Main.ArchiverSettings,"Архиваторы");
         Modal(main.ScheduleOverview,"Расписание копий",window=>{

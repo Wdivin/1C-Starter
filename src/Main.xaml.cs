@@ -244,12 +244,14 @@ public partial class Main : Window
         var b=Current;
         StartSession(b,Launch.Build(b,Credentials(b),designer));
     }
-    internal void StartSession(Base b,ProcessStartInfo info)
+    internal int StartSession(Base b,ProcessStartInfo info)
     {
         CheckNotScheduled(b);
+        int pid;
         try
         {
             using var process=Process.Start(info)??throw new InvalidOperationException("Не удалось запустить "+info.FileName);
+            pid=process.Id;
         }
         catch(System.ComponentModel.Win32Exception ex)
         {
@@ -259,7 +261,13 @@ public partial class Main : Window
         }
         Commit(x=>x.Bases.Single(y=>y.Id==b.Id).LastUsed=DateTime.Now,b.Id,true);
         Status.Text="Запущено: "+b.Name+"   •   "+FileVersionInfo.GetVersionInfo(info.FileName).FileVersion;
-        if(minimizeAfterLaunch && IsVisible)WindowState=WindowState.Minimized;
+        if(minimizeAfterLaunch && IsVisible)
+        {
+            // Do not leave a hidden HWND minimized while the new client is starting.
+            if(minimizeToTray)HideToTray();
+            else WindowState=WindowState.Minimized;
+        }
+        return pid;
     }
 
     void Shortcut(KeyEventArgs e)
