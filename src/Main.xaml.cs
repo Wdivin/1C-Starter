@@ -365,13 +365,12 @@ public partial class Main : Window
         Link(files,"Настроить колонки…",EditColumns);
         files.Items.Add(new Separator());
         Link(files,"Найти базы на диске…",()=>Guard(Scan));
-        var exchange=new MenuItem{Header="Обмен с 1С"};
+        var exchange=CommandItem("Обмен с 1С");
         Link(exchange,"Получить из штатного списка…",()=>Guard(()=>ExchangeLists(false)));
         Link(exchange,"Передать в штатный список…",()=>Guard(()=>ExchangeLists(true)));
         Link(exchange,"Общие списки…",()=>Guard(CommonLists));
         Link(exchange,"Из файла .v8i или .v8sx…",ImportFile);
         files.Items.Add(exchange);
-        Link(files,"Импорт из StartManager…",()=>Guard(ImportManager));
         files.Items.Add(new Separator());
         Link(files,"Сохранить копию списка…",SaveCopy,"Ctrl+S");
         Link(files,"Восстановить список…",RestoreList,"Ctrl+R");
@@ -382,46 +381,47 @@ public partial class Main : Window
         Link(service,"Очистить кеш…",ClearCache);
         Link(service,"Установленные платформы…",ShowPlatforms);
         Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});
-        Link(service,"Проверить обновления…",()=>Guard(()=>Update(true)));
         Link(service,"Настройки…",Settings);
         var help=Menu("Справка");
         Link(help,"Руководство пользователя",()=>GuideWindow.Open(this),"F1");
+        Link(help,"Проверить обновления…",()=>Guard(()=>Update(true)));
 
-        void Tool(string icon,string tip,Action action,string color="#366A94",bool single=false)
+        void Tool(string title,string tip,Action action,bool single=false)
         {
-            var btn=Btn(icon,action,tip);
-            btn.FontFamily=new FontFamily("Segoe MDL2 Assets");btn.FontSize=15;btn.Padding=new Thickness(6,5,6,5);
-            btn.Background=btn.BorderBrush=Brushes.Transparent;btn.Foreground=ColorOf(color);
+            var btn=Btn("",action,tip);
+            btn.Content=MenuArt.Icon(title);
+            btn.Padding=new Thickness(6,5,6,5);
+            btn.Background=btn.BorderBrush=Brushes.Transparent;
             Tools.Children.Add(btn);
             if(single)singleActions.Add(btn);
         }
-        Tool("\uE710","Добавить базу (Ins)",()=>Edit(true),"#298056");
-        Tool("\uE8F4","Создать группу",AddGroup,"#99680D");
-        Tool("\uE70F","Свойства (Alt+Enter)",()=>Edit(),single:true);
-        Tool("\uE74D","Убрать из списка (Del)",Remove,"#AA4338",true);
-        Tool("\uE735","Избранное (Ctrl+D)",Star,"#B97C0A");
-        Tool("\uE721","Найти базы на диске",()=>Guard(Scan));
-        Tool("\uE74E","Сохранить список (Ctrl+S)",SaveCopy);
-        Tool("\uE777","Восстановить список (Ctrl+R)",RestoreList);
-        Tool("\uE713","Настройки",Settings);
+        Tool("Добавить базу…","Добавить базу (Ins)",()=>Edit(true));
+        Tool("Создать группу…","Создать группу",AddGroup);
+        Tool("Свойства информационной базы…","Свойства (Alt+Enter)",()=>Edit(),single:true);
+        Tool("Убрать из списка…","Убрать из списка (Del)",Remove,single:true);
+        Tool("Избранное","Избранное (Ctrl+D)",Star);
+        Tool("Найти базы на диске…","Найти базы на диске",()=>Guard(Scan));
+        Tool("Сохранить копию списка…","Сохранить копию списка (Ctrl+S)",SaveCopy);
+        Tool("Восстановить список…","Восстановить список (Ctrl+R)",RestoreList);
+        Tool("Настройки…","Настройки",Settings);
 
-        void SideButton(string icon,string text,Action action,string color="#356992",bool batch=false)
+        void SideButton(string title,string text,Action action,bool batch=false)
         {
             var b=Btn("",action);
-            var glyph=Label(icon);
-            glyph.FontFamily=new FontFamily("Segoe MDL2 Assets");glyph.Foreground=ColorOf(color);glyph.FontSize=14;
-            b.Content=Row(glyph,Label(text));
+            var image=MenuArt.Icon(title)!;
+            image.Margin=new Thickness(3,1,4,1);
+            b.Content=Row(image,Label(text));
             b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(4,3,4,3);
             Side.Children.Add(b);
             if(!batch)singleActions.Add(b);
         }
-        SideButton("\uE768","1С:Предприятие",()=>Start(false),"#237C43");
-        SideButton("\uE90F","Конфигуратор",()=>Start(true),"#BA621D");
+        SideButton("1С:Предприятие","1С:Предприятие",()=>Start(false));
+        SideButton("Конфигуратор","Конфигуратор",()=>Start(true));
         Side.Children.Add(new Separator{Margin=new Thickness(4,9,4,9)});
-        SideButton("\uE70F","Свойства",()=>Edit());
-        SideButton("\uE75C","Очистить кеш",ClearCache,batch:true);
-        SideButton("\uE896","Сделать копию",()=>Guard(()=>BackupDialog(false)));
-        SideButton("\uE777","Восстановить",()=>Guard(()=>BackupDialog(true)));
+        SideButton("Свойства информационной базы…","Свойства",()=>Edit());
+        SideButton("Очистить кеш","Очистить кеш",ClearCache,batch:true);
+        SideButton("Резервное копирование…","Сделать копию",()=>Guard(()=>BackupDialog(false)));
+        SideButton("История и восстановление…","Восстановить",()=>Guard(()=>BackupDialog(true)));
         foreach(string caption in new[]{"Все базы","Избранное","История"})
         {
             int i=Tabs.Children.Count;

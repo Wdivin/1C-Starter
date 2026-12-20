@@ -112,8 +112,20 @@ public partial class Main
         void Toggle()=>path.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         mode.SelectionChanged+=(_,_)=>Toggle();
         Toggle();
+        var import=new Button{HorizontalAlignment=HorizontalAlignment.Left,ToolTip="Настройки StartManager из v8config.smc, settings.json или ZIP"};
+        import.Content=Row(MenuArt.Icon("Импорт из StartManager…")!,Label("Импорт из StartManager…"));
+        import.Padding=new Thickness(7,1,4,1);
+        import.Click+=(_,_)=>Guard(async()=>{
+            var window=Window.GetWindow(import);
+            var content=(FrameworkElement)window.Content;
+            void WaitForImport(object? sender,System.ComponentModel.CancelEventArgs e)=>e.Cancel=true;
+            window.Closing+=WaitForImport;
+            content.IsEnabled=false;
+            try {await ImportManager();}
+            finally {content.IsEnabled=true;window.Closing-=WaitForImport;import.Focus();}
+        });
         Dialog("Настройки",Stack(Header("Запуск и окно"),Field("При запуске",start),logon,minimize,
-            Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),
+            Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),import,
             Header("Обновление стартера"),Field("Источник",mode),path,
             Label("Проверка при запуске, установка при выходе. Для обновлений из GitHub вход в аккаунт не требуется.")),
             ()=>{

@@ -68,6 +68,11 @@ static class UiSmoke
         Modal(main.ShowPlatforms,"Установленные платформы");
         Modal(()=>Find(Find(main.Menus,"Сервис"),"Настройки…").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),"Настройки",window=>{
             var body=(StackPanel)((DockPanel)window.Content).Children[1];
+            var import=body.Children.OfType<Button>().Single(b=>b.Content is StackPanel row &&
+                row.Children.OfType<TextBlock>().Any(t=>t.Text=="Импорт из StartManager…"));
+            if(!import.IsEnabled || ((StackPanel)import.Content).Children[0] is not Image)
+                throw new Exception("Import command unavailable in Settings");
+            TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)window.Content),"settings");
             if(!body.Children.OfType<CheckBox>().Any(x=>x.Content as string=="Запускать при входе в Windows") ||
                 !body.Children.OfType<DockPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Any(c=>c.Items.Contains("Свёрнуто в трей")))
                 throw new Exception("Missing startup settings");

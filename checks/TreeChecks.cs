@@ -24,7 +24,7 @@ static class TreeChecks
             foreach(var item in Elements<T>(child))yield return item;
         }
     }
-    static void Render(FrameworkElement view,string name)
+    internal static void Render(FrameworkElement view,string name)
     {
         view.UpdateLayout();
         var image=new RenderTargetBitmap((int)Math.Ceiling(view.ActualWidth),(int)Math.Ceiling(view.ActualHeight),96,96,PixelFormats.Pbgra32);
@@ -41,6 +41,33 @@ static class TreeChecks
         encoder.Frames.Add(BitmapFrame.Create(image));
         using var file=File.Create(Path.Combine(AppContext.BaseDirectory,name+".png"));
         encoder.Save(file);
+    }
+
+    static void CheckIcons(ItemsControl container)
+    {
+        foreach(var command in container.Items.OfType<MenuItem>())
+        {
+            if(command.Icon is not Image {Source:DrawingImage {IsFrozen:true}})
+                throw new Exception("Missing artwork for "+command.Header);
+            CheckIcons(command);
+        }
+    }
+
+    static void CaptureMenu(MenuItem menu,string file)
+    {
+        // Allow the native submenu animation to finish before rendering its popup.
+        if(menu.Role==MenuItemRole.SubmenuHeader)
+        {
+            var frame=new DispatcherFrame();
+            var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(350)};
+            timer.Tick+=(_,_)=>{timer.Stop();frame.Continue=false;};
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+        var child=menu.Items.OfType<MenuItem>().First();
+        if(PresentationSource.FromVisual(child)?.RootVisual is not FrameworkElement root)
+            throw new Exception("Menu did not open: "+menu.Header);
+        Render(root,file);
     }
     public static void Run()
     {
@@ -71,6 +98,20 @@ static class TreeChecks
         void Layout(){main.UpdateLayout();main.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);}
         Layout();
         var list=main.Bases;
+        foreach(var top in main.Menus.Items.OfType<MenuItem>())CheckIcons(top);
+        CheckIcons(main.Table.ColumnHeaderContextMenu);
+        Check(main.Tools.Children.OfType<Button>().All(b=>b.Content is Image {Source:DrawingImage}) &&
+            main.Side.Children.OfType<Button>().All(b=>b.Content is StackPanel panel && panel.Children[0] is Image {Source:DrawingImage}),
+            "consistent toolbar and side button icons");
+        Check(MenuArt.Source("Unknown command")==null,"no placeholder for unassigned commands");
+        var help=main.Menus.Items.OfType<MenuItem>().Single(i=>i.Header as string=="Справка");
+        var commands=main.Menus.Items.OfType<MenuItem>().SelectMany(m=>m.Items.OfType<MenuItem>()).ToList();
+        Check(help.Items.Contains(commands.Single(i=>i.Header as string=="Проверить обновления…")) &&
+            !commands.Any(i=>i.Header as string=="Импорт из StartManager…"),"update under help, import removed from top menus");
+        foreach(var item in main.RebuildTray().Items.OfType<System.Windows.Forms.ToolStripMenuItem>())
+            if(item.Image==null || item.DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>().Any(x=>x.Image==null))
+                throw new Exception("Tray icon missing: "+item.Text);
+        Check(main.RebuildTray().Items[0].Image!=null,"tray menu refresh with icons");
         Entry[] Rows()=>list.Items.Cast<Entry>().ToArray();
         Entry Group(string name)=>Rows().Single(r=>r.Item==null && r.Group==name);
         Entry Original(Base b)=>Rows().Single(r=>r.Item?.Id==b.Id && !r.StarredSection);
@@ -98,6 +139,7 @@ static class TreeChecks
         ((Button)main.Tabs.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Layout();
         main.SetSelection(data.Bases.Select(b=>b.Id));
+        CheckIcons(list.ContextMenu!);
         Check(main.Picked().Length==data.Bases.Count && list.SelectedItems.Count==data.Bases.Count,"select all counts each base once");
         list.UnselectAll();
         var scroll=main.ListScroll()!;
@@ -112,9 +154,9 @@ static class TreeChecks
             Check(Group(path).Closed==(i%2==0) && ReferenceEquals(list.SelectedItem,Group(path)) && Math.Abs(pos-y)<1,
                 $"one-click arrow, selected group anchored at {pos} (was {y})");
         }
-        Check(list.ContextMenu!.Items.OfType<MenuItem>().All(i=>i.Icon!=null),"group icons");
+        CheckIcons(list.ContextMenu!);
         list.SelectedItem=Original(first);
-        Check(list.ContextMenu.Items.OfType<MenuItem>().All(i=>i.Icon!=null),"base icons");
+        CheckIcons(list.ContextMenu!);
         main.OrderLevel(-1);
         Layout();
         Check(list.Items.IndexOf(Original(first))<list.Items.IndexOf(Original(second)),"sibling base moved up");
@@ -161,6 +203,15 @@ static class TreeChecks
             menu.IsSubmenuOpen=true;
             Layout();
             Check(menu.IsSubmenuOpen && menu.HasItems,"switch to "+title);
+            CaptureMenu(menu,title switch{"Сервис"=>"service","Справка"=>"help","Базы"=>"bases",_=>"lists"});
+            if(title=="Список баз")
+            {
+                var exchange=menu.Items.OfType<MenuItem>().Single(i=>i.Header as string=="Обмен с 1С");
+                exchange.IsSubmenuOpen=true;
+                Layout();
+                CaptureMenu(exchange,"exchange");
+                exchange.IsSubmenuOpen=false;
+            }
             menu.IsSubmenuOpen=false;
         }
         main.ApplyColumns([new("Name",ColumnMode.Always),new("Version",ColumnMode.Always),new("Size",ColumnMode.Auto),
