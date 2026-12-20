@@ -7,7 +7,10 @@ public partial class Main
 {
     const int TrayLimit=10;
     static string TraySetting=>Path.Combine(Data,"tray.txt");
+    static string MinimizeAfterLaunchSetting=>Path.Combine(Data,"minimize-after-launch.txt");
     bool minimizeToTray=!File.Exists(TraySetting) || File.ReadAllText(TraySetting).Trim()!="off";
+    bool minimizeAfterLaunch=File.Exists(MinimizeAfterLaunchSetting) && File.ReadAllText(MinimizeAfterLaunchSetting).Trim()=="on";
+    bool exitRequested;
     Forms.NotifyIcon? tray;
     Forms.ContextMenuStrip? trayMenu;
     System.Drawing.Icon? trayIcon;
@@ -18,6 +21,13 @@ public partial class Main
 
     void InitTray()
     {
+        Exit.Click+=(_,_)=>ExitApplication();
+        Closing+=(_,e)=>{
+            if(exitRequested || !TrayVisible)return;
+            e.Cancel=true;
+            // Wait for WPF to finish cancelling the close before changing visibility.
+            Dispatcher.InvokeAsync(()=>{if(TrayVisible)HideToTray();},System.Windows.Threading.DispatcherPriority.Send);
+        };
         SourceInitialized+=(_,_)=>EnsureTray();
         StateChanged+=(_,_)=>{
             if(WindowState!=WindowState.Minimized) previousState=WindowState;
@@ -32,6 +42,18 @@ public partial class Main
             trayPictures.Clear();
             trayIcon?.Dispose();
         };
+    }
+
+    internal void ExitApplication()
+    {
+        if(busy || scheduledKey!=null)
+        {
+            Tell("Дождитесь завершения операции.");
+            return;
+        }
+        exitRequested=true;
+        try {Close();}
+        finally {exitRequested=false;}
     }
 
     void EnsureTray()
@@ -145,7 +167,7 @@ public partial class Main
         Section("Недавние",recent);
         menu.Items.Add(new Forms.ToolStripSeparator());
         Command("Настройки…",()=>{ShowFromTray();Settings();});
-        Command("Выход",Close);
+        Command("Выход",ExitApplication);
     }
 
     internal void ShowFromTray()

@@ -91,6 +91,11 @@ static class TrayChecks
         Dispatcher.PushFrame(frame);
         Check(settings,"settings open from tray");
         main.Close();
+        main.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+        Check(!main.IsVisible && main.TrayVisible,"window close keeps tray available");
+        Commands().Last().PerformClick();
+        main.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+        Check(!main.TrayVisible,"Exit from tray closes the hidden window");
         app.Shutdown();
     }
 }

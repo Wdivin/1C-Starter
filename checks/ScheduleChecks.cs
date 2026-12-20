@@ -123,7 +123,7 @@ static class ScheduleChecks
             return await ConfigReader.Read(copy,new(),default);
         }).GetAwaiter().GetResult();
         Check(before==after,"8.5 scheduled DT restore and configuration check");
-        main.Close();
+        main.ExitApplication();
         app.Shutdown();
     }
 

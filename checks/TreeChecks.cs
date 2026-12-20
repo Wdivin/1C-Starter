@@ -233,7 +233,7 @@ static class TreeChecks
         },DispatcherPriority.ApplicationIdle);
         Check(!UI.Ask("Убрать «Север · продажи» из списка?\n\nДанные базы останутся на месте.",
             "Убрать из списка","Удаление записи",true,main),"closing confirmation cancels operation");
-        main.Close();
+        main.ExitApplication();
         app.Shutdown();
     }
 }

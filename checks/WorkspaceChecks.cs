@@ -72,7 +72,7 @@ static class WorkspaceChecks
         first.MoveInTree(copy.Id,"Проверки");
         var reopened=new Main(Store.Read(Store.FileName));
         reopened.Show();
-        first.Close();
+        first.ExitApplication();
         reopened.WindowState=WindowState.Minimized;
         var menu=reopened.RebuildTray();
         var entry=menu.Items.OfType<Forms.ToolStripMenuItem>().Last(m=>m.Tag is Guid id && id==copy.Id);
@@ -81,7 +81,7 @@ static class WorkspaceChecks
         reopened.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
         var reloaded=Store.Read(Store.FileName);
         Check(reloaded.Bases.Single(b=>b.Id==copy.Id).LastUsed>copy.LastUsed,"launch from recent registered");
-        reopened.Close();
+        reopened.ExitApplication();
         app.Shutdown();
         for(int i=0;i<50;i++)
         {

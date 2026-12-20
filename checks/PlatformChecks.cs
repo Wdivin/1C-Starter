@@ -144,7 +144,7 @@ static class PlatformChecks
                 item.Auto==(b==auto) && main.Bases.Items.OfType<Entry>().Any(e=>e.Item?.Id==b.Id && e.Release=="2.7.19.508"),
                 $"{b.Version} {(b==auto?"auto":"Ctrl+I")} metadata and list: {item?.Info} {item?.Error}");
         }
-        main.Close();
+        main.ExitApplication();
         app.Shutdown();
     }
 }

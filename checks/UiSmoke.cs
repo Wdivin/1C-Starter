@@ -156,7 +156,7 @@ static class UiSmoke
             main.Picked().Length!=2 || !Directory.GetFiles(Paths.Snapshots,"*До групповой операции*").Any())
             throw new Exception("Lost selection or pre-operation snapshot");
         Console.WriteLine("OK  batch selection, context actions and snapshots");
-        main.Close();
+        main.ExitApplication();
         app.Shutdown();
     }
 }

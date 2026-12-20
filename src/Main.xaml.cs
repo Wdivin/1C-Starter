@@ -50,13 +50,11 @@ public partial class Main : Window
         Search.TextChanged+=(_,_)=>Refresh();
         Branch.SelectionChanged+=(_,_)=>Refresh();
         Reset.Click+=(_,_)=>Search.Clear();
-        Exit.Click+=(_,_)=>Close();
         Bases.MouseDoubleClick+=(_,e)=>{if (!Multiple && Keyboard.Modifiers==ModifierKeys.None && AtRow(e)!=null && !IsArrow(e)) Run(Open);};
         Bases.PreviewMouseRightButtonDown+=(_,e)=>{
             if(AtRow(e) is ListViewItem row && !row.IsSelected)Bases.SelectedItem=row.Content;
         };
         PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
-        Closing+=(_,e)=>{ if(busy || scheduledKey!=null){e.Cancel=true;Tell("Дождитесь завершения операции.");} };
         Loaded+=(_,_)=>{BeginSession();Bases.Focus();};
         Closed+=(_,_)=>sessionRunning=false;
         InitChecks();
@@ -246,18 +244,22 @@ public partial class Main : Window
         var b=Current;
         StartSession(b,Launch.Build(b,Credentials(b),designer));
     }
-    void StartSession(Base b,ProcessStartInfo info)
+    internal void StartSession(Base b,ProcessStartInfo info)
     {
         CheckNotScheduled(b);
-        try {Process.Start(info)?.Dispose();}
+        try
+        {
+            using var process=Process.Start(info)??throw new InvalidOperationException("Не удалось запустить "+info.FileName);
+        }
         catch(System.ComponentModel.Win32Exception ex)
         {
             if(ex.NativeErrorCode==1223)throw new OperationCanceledException();
             throw new InvalidOperationException("Не удалось запустить "+info.FileName+"\n"+ex.Message+
-                "\nПроверьте файл, разрядность и права запуска в «Сервис → Установленные платформы».");
+                "\nПроверьте файл, разрядность и права запуска в «Сервис → Установленные платформы».",ex);
         }
         Commit(x=>x.Bases.Single(y=>y.Id==b.Id).LastUsed=DateTime.Now,b.Id,true);
         Status.Text="Запущено: "+b.Name+"   •   "+FileVersionInfo.GetVersionInfo(info.FileName).FileVersion;
+        if(minimizeAfterLaunch && IsVisible)WindowState=WindowState.Minimized;
     }
 
     void Shortcut(KeyEventArgs e)

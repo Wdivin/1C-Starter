@@ -29,7 +29,13 @@ function Test-StarterWindow {
     }
     Write-Output $proc.MainWindowTitle
     if ($proc.MainWindowHandle -eq 0) {throw 'No visible window.'}
-    if (-not $proc.CloseMainWindow()) {throw 'Close failed.'}
+    # WM_CLOSE now hides the starter. Invoke the Exit button on this test instance.
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
+    $condition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty,'Exit')
+    $exitButton = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
+    if (!$exitButton -or $exitButton.Current.ProcessId -ne $proc.Id) {throw 'Test instance Exit button not found.'}
+    $exitButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     if (-not $proc.WaitForExit(10000)) {throw 'Exit timed out.'}
 }
 Test-StarterWindow

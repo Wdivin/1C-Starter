@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Controls;
+using System.Diagnostics;
 using Starter;
 using static Starter.Paths;
 
@@ -60,12 +62,86 @@ static class StartupChecks
             main.ShowFromTray();
             Check(main.WindowState==expected && main.TrayVisible,"restore previous size "+mode);
             main.Close();
+            main.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+            Check(!main.IsVisible && main.TrayVisible,"window close hides to tray "+mode);
+            main.ShowFromTray();
+            Check(main.IsVisible && main.WindowState==expected,"restore after window close "+mode);
+            main.Exit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!main.TrayVisible,"icon disposed on exit");
         }
         var hidden=new Main(new Library());
         hidden.OpenAtStartup(StartMode.Tray);
-        hidden.Close();
-        Check(!hidden.TrayVisible,"exit before first show");
+        var menu=hidden.RebuildTray();
+        menu.Items[menu.Items.Count-1].PerformClick();
+        hidden.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+        Check(!hidden.TrayVisible,"tray Exit before first show");
+        LaunchSettings();
         app.Shutdown();
+    }
+
+    static void LaunchSettings()
+    {
+        var item=new Base{Name="Launch",Remote=true,Server="demo.invalid",Catalog="test"};
+        var data=new Library{Bases=[item]};
+        Store.Save(data);
+        var window=new Main(data);
+        window.Show();
+        void Pump()=>window.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
+        void Configure(bool toTray,bool enabled)
+        {
+            var service=window.Menus.Items.OfType<MenuItem>().Single(i=>(string)i.Header=="Сервис");
+            bool saved=false;
+            window.Dispatcher.InvokeAsync(()=>{
+                var settings=Application.Current.Windows.OfType<Window>().Single(w=>w.Title=="Настройки");
+                var panel=(DockPanel)settings.Content;
+                var body=(StackPanel)panel.Children[1];
+                var boxes=body.Children.OfType<CheckBox>();
+                boxes.Single(c=>(string)c.Content=="При сворачивании убирать окно в трей").IsChecked=toTray;
+                boxes.Single(c=>(string)c.Content=="Сворачивать после запуска базы").IsChecked=enabled;
+                var footer=(DockPanel)panel.Children[0];
+                var buttons=footer.Children.OfType<StackPanel>().Single();
+                var apply=buttons.Children.OfType<Button>().Single(b=>b.IsDefault);
+                apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                saved=settings.DialogResult==true;
+            },DispatcherPriority.ApplicationIdle);
+            service.Items.OfType<MenuItem>().Single(i=>(string)i.Header=="Настройки…")
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(saved,"minimize settings saved");
+        }
+        void Launch()
+        {
+            window.StartSession(item,new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Checks.exe")){
+                ArgumentList={"--launch-fixture"},UseShellExecute=false,CreateNoWindow=true});
+            Pump();
+        }
+        Launch();
+        Check(window.IsVisible && window.WindowState==WindowState.Normal,"after-launch minimize off by default");
+        Configure(false,true);
+        try
+        {
+            window.StartSession(item,new ProcessStartInfo(Full("missing-client.exe")){UseShellExecute=false});
+            throw new Exception("Missing client accepted");
+        }
+        catch(InvalidOperationException e) when(e.InnerException is System.ComponentModel.Win32Exception){}
+        Pump();
+        Check(window.IsVisible && window.WindowState==WindowState.Normal,"failed launch leaves starter visible");
+        Launch();
+        Check(window.IsVisible && window.WindowState==WindowState.Minimized,"launch minimizes to taskbar");
+        window.ShowFromTray();
+        window.Close();
+        Pump();
+        Check(!window.IsVisible && window.TrayVisible,"close hides even when ordinary minimize keeps taskbar");
+        window.ShowFromTray();
+        Configure(true,true);
+        window.ExitApplication();
+        window=new Main(Store.Read(Store.FileName));
+        window.Show();
+        Launch();
+        Check(!window.IsVisible && window.TrayVisible,"launch minimizes to tray after restart");
+        window.ShowFromTray();
+        Configure(true,false);
+        Launch();
+        Check(window.IsVisible && window.WindowState==WindowState.Normal,"disable after-launch minimize");
+        window.ExitApplication();
     }
 }

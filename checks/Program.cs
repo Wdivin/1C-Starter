@@ -37,6 +37,7 @@ static class Tests
     static void Main(string[] args)
     {
         if(args is ["--wait-fixture"]){Console.ReadLine();return;}
+        if(args is ["--launch-fixture"])return;
         if(args is ["--windows-task",var exe]){ScheduleChecks.WindowsTest(exe);return;}
         if(args is ["--timed-task",var published]){ScheduleChecks.WindowsTest(published,true);return;}
         if(args is ["--schedule85"]){ScheduleChecks.TrayTest();return;}
@@ -261,8 +262,8 @@ static class Tests
         content.Arrange(new Rect(0,0,1400,590));
         content.UpdateLayout();
         Assert(reopened.Table.Columns[0]==reopened.NoteCol && !reopened.Table.Columns.Contains(reopened.VersionCol),"saved order and visibility");
-        reopened.Close();
-        window.Close();
+        reopened.ExitApplication();
+        window.ExitApplication();
         app.Shutdown();
     }
 }

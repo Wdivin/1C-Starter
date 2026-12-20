@@ -105,6 +105,9 @@ public partial class Main
         var start=new ComboBox{ItemsSource=new[]{"Обычное окно","Развёрнутое окно","Свёрнуто в трей"},SelectedIndex=(int)Startup.Mode};
         var auto=Check("Автосохранение списка перед изменениями (50 последних копий)",list.AutoSave);
         var minimize=Check("При сворачивании убирать окно в трей",minimizeToTray);
+        minimize.ToolTip="Крестик и Alt+F4 всегда убирают окно в трей. Для завершения работы нажмите «Выход».";
+        var afterLaunch=Check("Сворачивать после запуска базы",minimizeAfterLaunch);
+        afterLaunch.ToolTip="Действует при запуске Предприятия и Конфигуратора. Место сворачивания задаётся флажком выше.";
         var source=Updates.Source;
         var mode=Combo(["GitHub","Папка","Отключено"],source switch {""=>"Отключено",Updates.GitHub=>"GitHub",_=>"Папка"});
         var folder=Input(source==Updates.GitHub?"":source);
@@ -124,15 +127,17 @@ public partial class Main
             try {await ImportManager();}
             finally {content.IsEnabled=true;window.Closing-=WaitForImport;import.Focus();}
         });
-        Dialog("Настройки",Stack(Header("Запуск и окно"),Field("При запуске",start),logon,minimize,
+        Dialog("Настройки",Stack(Header("Запуск и окно"),Field("При запуске",start),logon,minimize,afterLaunch,
             Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),import,
             Header("Обновление стартера"),Field("Источник",mode),path,
             Label("Проверка при запуске, установка при выходе. Для обновлений из GitHub вход в аккаунт не требуется.")),
             ()=>{
                 if(mode.SelectedIndex==1 && string.IsNullOrWhiteSpace(folder.Text))throw new InvalidDataException("Выберите папку выпусков.");
                 Commit(x=>x.AutoSave=auto.IsChecked==true);
+                Atomic(TraySetting,minimize.IsChecked==true?"on":"off");
                 minimizeToTray=minimize.IsChecked==true;
-                Atomic(TraySetting,minimizeToTray?"on":"off");
+                Atomic(MinimizeAfterLaunchSetting,afterLaunch.IsChecked==true?"on":"off");
+                minimizeAfterLaunch=afterLaunch.IsChecked==true;
                 Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>folder.Text.Trim(),_=>""};
                 Startup.Mode=(StartMode)start.SelectedIndex;
                 if(logon.IsEnabled && registered!=(logon.IsChecked==true))shortcut.Set(logon.IsChecked==true);

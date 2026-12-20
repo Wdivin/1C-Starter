@@ -215,7 +215,7 @@ static class ResilienceChecks
                 File.Exists(Backup.Verified(Backup.History(b).Single().Files.Single())),
                 "simulated Windows resume in tray, one verified ZIP after repeated notifications");
         }
-        finally {main.Close();app.Shutdown();Schedules.TestDirectory=null;}
+        finally {main.ExitApplication();app.Shutdown();Schedules.TestDirectory=null;}
     }
 
     public static async Task Run()
