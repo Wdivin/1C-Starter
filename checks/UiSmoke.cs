@@ -86,7 +86,20 @@ static class UiSmoke
             Console.WriteLine("OK  F1 from main and schedule");
         });
         Modal(()=>ScheduleDialog.Edit("Ночная",new ScheduleRule()),"Расписание · Ночная");
-        Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы");
+        Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы",window=>{
+            var body=(DockPanel)((DockPanel)window.Content).Children[1];
+            var navigation=body.Children.OfType<ListBox>().Single();
+            foreach(var (index,title) in new[]{(0,"Платформы и запуск"),(1,"Первые шаги"),(3,"Резервное копирование"),(4,"Список и группы")})
+            {
+                navigation.SelectedIndex=index;
+                PressHelp(window);
+                var topic=window.OwnedWindows.OfType<GuideWindow>().Single();
+                if(topic.Navigation.SelectedItem is not HelpTopic selected || selected.Title!=title)
+                    throw new Exception("Incorrect editor help for "+index);
+                topic.Close();
+            }
+            Console.WriteLine("OK  contextual editor help");
+        });
         var original=File.ReadAllText(Store.FileName);
         Modal(()=>InvokeMenu("Убрать из списка…"),"Защита рабочей базы",window=>{
             var dock=(DockPanel)window.Content;

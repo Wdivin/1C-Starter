@@ -84,9 +84,15 @@ static class TreeChecks
         }
         const string path="Клиенты\\Рабочие";
         var first=Add("Север · продажи",path,true);
+        first.Kind=BaseKind.Production;
         var second=Add("Бухгалтерия",path);
-        Add("Розничный магазин",path+"\\Филиалы");
-        Add("Склад",path,true);
+        second.Config="Бухгалтерия предприятия";second.Release="3.0";
+        var store=Add("Розничный магазин",path+"\\Филиалы");
+        store.Config="Розница";store.Release="3.0";
+        var warehouse=Add("Склад",path,true);
+        warehouse.Kind=BaseKind.Test;
+        warehouse.Remote=false;warehouse.Folder=@"Базы\Склад";
+        warehouse.Config="Управление нашей фирмой";warehouse.Release="3.0";
         for(int i=0;i<38;i++)
         {
             Add("Проект "+(i+1).ToString("D2"),"Клиенты\\Архив");

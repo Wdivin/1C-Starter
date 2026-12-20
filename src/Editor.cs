@@ -62,6 +62,13 @@ static class Editor
         };
         var nav=new ListBox{Width=182,ItemsSource=new[]{"1. Сведения","2. Подключение","3. Аутентификация","4. Резервное копирование","5. Прочие свойства"},Background=ColorOf("#F1F1F1"),BorderThickness=new Thickness(0)};
         var frame=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(10,0,6,10),Background=Brushes.White};
+        string[] help={"Платформы","Первые шаги","Пользователи","Резервное копирование","Список и группы"};
+        void UpdateHelp()
+        {
+            if(nav.SelectedIndex>=0 && Window.GetWindow(nav) is {} window)
+                window.Tag=help[nav.SelectedIndex];
+        }
+        nav.Loaded+=(_,_)=>UpdateHelp();
         nav.SelectionChanged+=(_,_)=>{
             if (nav.SelectedIndex==2 && userEditor==null)
             {
@@ -69,6 +76,7 @@ static class Editor
                 catch(Exception ex) { if(ex is not OperationCanceledException) Tell(ex.Message,true); nav.SelectedIndex=0; return; }
             }
             if(nav.SelectedIndex>=0) frame.Content=pages[nav.SelectedIndex];
+            UpdateHelp();
         };
         nav.SelectedIndex=0;
         var body=new DockPanel();

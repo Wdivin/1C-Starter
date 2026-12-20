@@ -25,11 +25,15 @@ sealed class GuideWindow : Window
         }).ToArray();
     }
 
-    static string Hint(string title)=>title switch
+    static string Hint(Window owner)=>owner.Title switch
     {
-        _ when title.StartsWith("Расписание",StringComparison.Ordinal)=>"Расписание",
-        "История и восстановление" or "Создать копию базы"=>"Копия базы",
-        "Резервная копия"=>"Резервное",
+        "Свойства информационной базы"=>owner.Tag as string??"Платформы",
+        "Новая группа" or "Переместить группу" or "Добавление незарегистрированных баз" or "Поиск файловых баз"=>"Список и группы",
+        "Хранилище паролей"=>"Пользователи",
+        var title when title.StartsWith("Пользователи ·",StringComparison.Ordinal)=>"Пользователи",
+        var title when title.StartsWith("Расписание",StringComparison.Ordinal)=>"Расписание",
+        "История и восстановление" or "Создать копию базы" or "Загрузка конфигурации из CF" or "Загрузка данных из DT"=>"Копия базы",
+        "Резервная копия" or "Резервное копирование" or "Остановка выгрузки"=>"Резервное",
         "Архиваторы"=>"Архиваторы",
         "Очистка кеша"=>"Очистка",
         "Карточка базы"=>"Карточка",
@@ -39,10 +43,10 @@ sealed class GuideWindow : Window
         "Восстановление списка баз"=>"Снимки",
         "Колонки списка баз"=>"Окно",
         "Запуск от имени пользователя" or "Разовый запуск"=>"Пользователи",
-        "Свойства информационной базы" or "Конструктор параметров запуска"=>"Параметры запуска",
+        "Свой параметр" or "Конструктор параметров запуска"=>"Параметры запуска",
         "Версия платформы" or "Перемещение баз"=>"Действия",
         "Настройки"=>"Окно, колонки",
-        _ when title.Contains("StartManager") || title.Contains('→') || title.Contains("Общие списки")=>"Обмен",
+        var title when title.Contains("StartManager") || title.Contains('→') || title.Contains("Общие списки")=>"Обмен",
         _=>"Первые шаги"
     };
 
@@ -61,6 +65,7 @@ sealed class GuideWindow : Window
         if(open==null)new GuideWindow(owner).Show();
         else
         {
+            if(owner.Title=="Свойства информационной базы")open.SelectHint(owner);
             if(open.WindowState==WindowState.Minimized)open.WindowState=WindowState.Normal;
             open.Activate();
         }
@@ -106,10 +111,16 @@ sealed class GuideWindow : Window
             {e.Handled=true;Navigation.Focus();}
         };
         Filter();
-        var hint=Hint(owner.Title);
-        Navigation.SelectedItem=Topics.First(x=>x.Title.StartsWith(hint,StringComparison.Ordinal));
-        Navigation.ScrollIntoView(Navigation.SelectedItem);
+        SelectHint(owner);
         Loaded+=(_,_)=>Search.Focus();
+    }
+
+    void SelectHint(Window owner)
+    {
+        Search.Clear();
+        var hint=Hint(owner);
+        Navigation.SelectedItem=Topics.FirstOrDefault(x=>x.Title.StartsWith(hint,StringComparison.Ordinal))??Topics[0];
+        Navigation.ScrollIntoView(Navigation.SelectedItem);
     }
 
     void Filter()
