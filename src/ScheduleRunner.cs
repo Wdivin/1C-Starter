@@ -29,6 +29,7 @@ public partial class Main
     {
         scheduleTimer.Tick+=(_,_)=>Guard(Poll);
         SessionStarted+=()=>{
+            SystemEvents.PowerModeChanged+=PowerChanged;
             scheduleTimer.Start();
             Run(()=>{
                 if(!File.Exists(Schedules.Notice))return;
@@ -38,7 +39,16 @@ public partial class Main
             });
             Guard(Poll);
         };
-        Closed+=(_,_)=>scheduleTimer.Stop();
+        Closed+=(_,_)=>{
+            SystemEvents.PowerModeChanged-=PowerChanged;
+            scheduleTimer.Stop();
+        };
+    }
+
+    internal void PowerChanged(object sender,PowerModeChangedEventArgs e)
+    {
+        if(e.Mode!=PowerModes.Resume)return;
+        Dispatcher.InvokeAsync(()=>{if(sessionRunning)Guard(Poll);});
     }
 
     async Task Poll()

@@ -3,6 +3,14 @@ namespace Starter;
 
 static partial class Backup
 {
+    internal static void CheckInputName(string path)
+    {
+        string stem=Path.GetFileNameWithoutExtension(path);
+        if(stem.EndsWith(".partial",StringComparison.OrdinalIgnoreCase) &&
+            Guid.TryParse(stem[..^8],out _))
+            throw new InvalidDataException("Это временный файл незавершённой операции. Выберите готовую копию.");
+    }
+
     public static string Destination(Base b)
     {
         string name = (b.Prefix+"_"+b.Name).Trim('_');
@@ -12,6 +20,7 @@ static partial class Backup
     public static async Task Run(Base b, Accounts accounts, string path, bool restore, IProgress<BackupStep>? progress=null)
     {
         string format = Path.GetExtension(path).ToLowerInvariant();
+        if(restore)CheckInputName(path);
         if (restore && !File.Exists(path)) throw new FileNotFoundException(path);
         if (format is not (".dt" or ".cf" or ".zip" or ".7z" or ".rar")) throw new InvalidDataException("Нужен DT, CF, ZIP, 7z или RAR.");
         string temp = Path.Combine(Path.GetDirectoryName(path)!,Guid.NewGuid()+".partial"+format);

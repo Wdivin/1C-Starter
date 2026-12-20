@@ -4,6 +4,8 @@
 
 [Скачать Starter.exe](https://github.com/Wdivin/1C-Starter/releases/latest/download/Starter.exe) · [Выпуски и ZIP](https://github.com/Wdivin/1C-Starter/releases) · [Руководство](GUIDE.md)
 
+Для запуска достаточно **Starter.exe**. В ZIP находится тот же EXE с руководством и снимком окна. Файл release.json стартер загружает сам при обновлении. Архивы Source code содержат исходный код.
+
 ![Список баз с группами, избранным и метками рабочих и тестовых подключений](Preview.png)
 
 ## Первый запуск

@@ -49,6 +49,7 @@ static partial class Backup
             var dump=await Save(original,login,Special(original,"Копия базы"),progress,"Копия базы");
             input=Full(dump.Files[0].Path);
         }
+        CheckInputName(input);
         string ext=Path.GetExtension(input).ToLowerInvariant();
         if(ext is not (".dt" or ".zip" or ".7z" or ".rar") || !File.Exists(input) || new FileInfo(input).Length==0)
             throw new InvalidDataException("Для новой базы нужен непустой файл DT, ZIP, 7z или RAR.");

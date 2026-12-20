@@ -52,9 +52,10 @@ record BackupFile(string Path,long Length,string Hash);
 record HistoryEntry(DateTimeOffset Created,Guid PlanId,string Scenario,string Platform,string Format,
     string Purpose,List<BackupFile> Files,string Error="")
 {
+    public Guid AttemptId {get;init;}
     public string Date=>Created.LocalDateTime.ToString("dd.MM.yyyy HH:mm:ss");
     public string Size=>Files.Count==0?"—":Cache.Format(Files[0].Length);
-    public string Status=>Error.StartsWith("Выгрузка отменена")?"Отменено":Error.StartsWith("Пропущено")?"Пропуск":Error.StartsWith("Хранилище закрыто")?"Ожидает":
+    public string Status=>Error.StartsWith("Операция прервана")?"Прервано":Error.StartsWith("Выгрузка отменена")?"Отменено":Error.StartsWith("Пропущено")?"Пропуск":Error.StartsWith("Хранилище закрыто")?"Ожидает":
         Error.StartsWith("База занята. Повтор")?"Повтор":Error!=""?(Files.Count==0?"Ошибка":"Частично"):$"Готово · {Files.Count}";
     public string Label=>Purpose=="План"?Scenario:Purpose==Backup.Scheduled?"По времени · "+Scenario:Purpose;
     public string Details=>string.Join("\n",Files.Select(x=>x.Path))+(Error==""?"":"\n"+Error);
@@ -70,18 +71,35 @@ static partial class Backup
         Atomic(Index(b),JsonSerializer.Serialize(history,Json));
     }
     static string Index(Base b)=>Path.Combine(Data,"BackupHistory",b.Id.ToString("D")+".json");
+    static string Pending(Base b)=>Index(b)+".pending";
+
+    // Recovery is informational. A file left after a crash has no verified hash yet.
+    sealed record InFlight(Guid Id,DateTimeOffset Started,Guid PlanId,string Scenario,string Platform,
+        string Format,string Purpose,string[] Destinations);
+
     public static List<HistoryEntry> History(Base b)
     {
         try
         {
-            var rows=JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(Index(b)),Json);
+            List<HistoryEntry>? rows;
+            try {rows=JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(Index(b)),Json);}
+            catch(Exception ex) when(ex is FileNotFoundException or DirectoryNotFoundException){rows=[];}
             if(rows==null || rows.Any(row=>row==null || row.Files==null || row.Error==null ||
                 row.Files.Any(f=>f==null || string.IsNullOrWhiteSpace(f.Path) || f.Length<=0 ||
                     f.Hash==null || !Regex.IsMatch(f.Hash,@"^[0-9a-fA-F]{64}$"))))
                 throw new InvalidDataException("Некорректные записи в истории.");
+            if(File.Exists(Pending(b)))
+            {
+                var job=JsonSerializer.Deserialize<InFlight>(File.ReadAllText(Pending(b)),Json);
+                if(job==null || job.Id==Guid.Empty || job.Destinations==null)
+                    throw new InvalidDataException("Повреждена запись незавершённой операции.");
+                if(!rows.Any(row=>row.AttemptId==job.Id))
+                    rows.Insert(0,new HistoryEntry(job.Started,job.PlanId,job.Scenario,job.Platform,job.Format,job.Purpose,[],
+                        "Операция прервана до записи результата. Проверьте файлы перед использованием. "+
+                        "Не восстанавливайте из .partial. Ожидаемые пути:\n"+string.Join("\n",job.Destinations)){AttemptId=job.Id});
+            }
             return rows;
         }
-        catch(Exception ex) when(ex is FileNotFoundException or DirectoryNotFoundException){return [];}
         catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         {
             throw new BackupAttemptException("Не удалось прочитать историю копий. Проверьте файл:\n"+Index(b)+"\n"+ex.Message,
@@ -115,13 +133,12 @@ static partial class Backup
         }
         catch {input.Dispose();throw;}
     }
-    static void CopyFile(BackupFile source,string path,IProgress<BackupStep>? progress)
+    internal static void CopyFile(BackupFile source,Stream input,string path,IProgress<BackupStep>? progress)
     {
         var temp=path+"."+Guid.NewGuid().ToString("N")+".partial";
         bool moved=false;
         try
         {
-            using(var input=File.OpenRead(Full(source.Path)))
             using(var output=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
             {
                 Transfer(input,output,source.Length,"Копирование в "+Path.GetDirectoryName(path),progress);
@@ -132,6 +149,15 @@ static partial class Backup
             moved=true;
         }
         finally {if(!moved && File.Exists(temp))File.Delete(temp);}
+    }
+
+    static void FinishAttempt(Base b,List<HistoryEntry> history,HistoryEntry result)
+    {
+        history.Insert(0,result);
+        WriteHistory(b,history);
+        // If deletion fails, the matching ID in the durable history still wins.
+        try {File.Delete(Pending(b));}
+        catch(Exception ex) when(ex is UnauthorizedAccessException or IOException) { }
     }
 
     static string WriteError(Exception error)=>(error.HResult&0xffff) is 39 or 112
@@ -204,6 +230,14 @@ static partial class Backup
         string candidate=name;
         for(int i=1;destinations.Any(x=>reserved.Contains(Path.Combine(x,candidate)) || File.Exists(Path.Combine(x,candidate)));i++)
             candidate=Path.GetFileNameWithoutExtension(name)+"_"+i+Path.GetExtension(name);
+        if(File.Exists(Pending(b)) && history.Count>0)WriteHistory(b,history);
+        var attempt=new InFlight(Guid.NewGuid(),now,plan.Id,plan.Name,platform,plan.Format,purpose,
+            destinations.Select(dir=>Path.Combine(dir,candidate)).ToArray());
+        try { Atomic(Pending(b),JsonSerializer.Serialize(attempt,Json)); }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            throw new BackupAttemptException("Не удалось записать начало копирования. "+WriteError(ex),ex,retryIfBusy:false);
+        }
         foreach(var dir in destinations)
         {
             string path=Path.Combine(dir,candidate);
@@ -223,14 +257,14 @@ static partial class Backup
                 }
                 else
                 {
-                    CopyFile(files[0],path,progress);
+                    using var input=File.OpenRead(Full(files[0].Path));
+                    CopyFile(files[0],input,path,progress);
                     files.Add(files[0] with {Path=SavePath(path)});
                 }
             }
             catch(ExportCancelledException ex)
             {
-                history.Insert(0,new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,[],ex.Message));
-                WriteHistory(b,history);
+                FinishAttempt(b,history,new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,[],ex.Message){AttemptId=attempt.Id});
                 throw;
             }
             catch(Exception ex)
@@ -241,9 +275,8 @@ static partial class Backup
                 if(files.Count==0 && started){exportFailure=ex;break;}
             }
         }
-        var entry=new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,files,string.Join("\n",errors));
-        history.Insert(0,entry);
-        WriteHistory(b,history);
+        var entry=new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,files,string.Join("\n",errors)){AttemptId=attempt.Id};
+        FinishAttempt(b,history,entry);
         if(errors.Count>0)
             throw new BackupAttemptException((files.Count!=0?"Создано частично. Файлы сохранены:\n"+Locations(files):
                 published?"Файл записан, но его не удалось проверить.":"Копия не создана.")+

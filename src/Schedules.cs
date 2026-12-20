@@ -159,7 +159,10 @@ static class Schedules
         if(same && last!.Phase==JobPhase.Running)
             return Finish(JobPhase.Failed,"Предыдущая попытка была прервана. Проверьте историю копий перед ручным повтором.");
         if(same && !(last!.Phase==JobPhase.Retry && last.RetryAt<=now || last.Phase==JobPhase.Locked && retryLocked))return null;
-        if(!same && !rule.CatchUp && now-slot>=TimeSpan.FromMinutes(2))
+        // A retry has its own due time, possibly on the next day. Explicit unlocks
+        // are user commands, not late timer ticks.
+        DateTime? due=!same?slot:last!.Phase==JobPhase.Retry?last.RetryAt:null;
+        if(!rule.CatchUp && due.HasValue && now-due.Value>=TimeSpan.FromMinutes(2))
             return Finish(JobPhase.Skipped,"Пропущено по настройке расписания.");
         Accounts? credentials;
         try {credentials=login();}

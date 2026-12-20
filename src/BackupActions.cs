@@ -148,6 +148,7 @@ public partial class Main
         Selection? result=null;
         if(!Dialog("История и восстановление",body,()=>{
             if(location.SelectedItem is not string path || action.SelectedIndex<0)throw new InvalidOperationException("Выберите копию или откройте файл.");
+            Backup.CheckInputName(path);
             result=new(path,external==null?records[location.SelectedIndex]:null,action.SelectedItem as string==create);
         },"Далее",795,490))return null;
         return result;
