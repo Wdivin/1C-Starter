@@ -75,9 +75,8 @@ static class WorkspaceChecks
         first.Close();
         reopened.WindowState=WindowState.Minimized;
         var menu=reopened.RebuildTray();
-        var recent=menu.Items.OfType<Forms.ToolStripMenuItem>().Single(m=>m.Text=="Недавние");
-        var entry=recent.DropDownItems.OfType<Forms.ToolStripMenuItem>().Single();
-        Check(entry.Text!.StartsWith("[Т]") && entry.Text.Contains("Проверки"),"tray test marker after move and reload");
+        var entry=menu.Items.OfType<Forms.ToolStripMenuItem>().Last(m=>m.Tag is Guid id && id==copy.Id);
+        Check(entry.Text!.StartsWith("[Т]") && entry.ToolTipText!.Contains("Проверки"),"tray test marker after move and reload");
         entry.DropDownItems[0].PerformClick();
         reopened.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
         var reloaded=Store.Read(Store.FileName);

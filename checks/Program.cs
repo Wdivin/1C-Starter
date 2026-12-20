@@ -48,6 +48,7 @@ static class Tests
         if (args is ["--metadata",..])throw new ArgumentException("--metadata [VERSION_8.5 VERSION_8.3]");
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        if(args is ["--tray-menu"]){TrayChecks.Run();return;}
         if(args is ["--tree"]) {TreeChecks.Run();return;}
         if(args is ["--crash-fixture",var stage]){ResilienceChecks.Worker(stage).GetAwaiter().GetResult();return;}
         if(args is ["--resilience"]){ResilienceChecks.Run().GetAwaiter().GetResult();ResilienceChecks.ResumeInTray();return;}

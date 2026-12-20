@@ -5,11 +5,13 @@ namespace Starter;
 
 public partial class Main
 {
+    const int TrayLimit=10;
     static string TraySetting=>Path.Combine(Data,"tray.txt");
     bool minimizeToTray=!File.Exists(TraySetting) || File.ReadAllText(TraySetting).Trim()!="off";
     Forms.NotifyIcon? tray;
     Forms.ContextMenuStrip? trayMenu;
     System.Drawing.Icon? trayIcon;
+    System.Drawing.Font? trayHeading;
     readonly Dictionary<string,System.Drawing.Bitmap> trayPictures=new();
     WindowState previousState=WindowState.Normal;
     internal bool TrayVisible=>tray?.Visible==true;
@@ -25,6 +27,7 @@ public partial class Main
             tray?.Dispose();
             tray=null;
             trayMenu?.Dispose();
+            trayHeading?.Dispose();
             foreach(var image in trayPictures.Values)image.Dispose();
             trayPictures.Clear();
             trayIcon?.Dispose();
@@ -37,7 +40,8 @@ public partial class Main
         var uri=new Uri("/Starter;component/Starter.ico",UriKind.Relative);
         using var stream=Application.GetResourceStream(uri).Stream;
         trayIcon=new System.Drawing.Icon(stream,Forms.SystemInformation.SmallIconSize);
-        trayMenu=new Forms.ContextMenuStrip();
+        trayMenu=new Forms.ContextMenuStrip{ShowItemToolTips=true};
+        trayHeading=new System.Drawing.Font(trayMenu.Font,System.Drawing.FontStyle.Bold);
         trayMenu.Opening+=(_,e)=>{
             if(busy || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible && w is not GuideWindow))
             {e.Cancel=true;return;}
@@ -59,7 +63,11 @@ public partial class Main
     }
 
     internal static Base[] Recent(Library data)=>data.Bases.Where(b=>b.LastUsed.HasValue)
-        .OrderByDescending(b=>b.LastUsed).DistinctBy(b=>b.Id).Take(8).ToArray();
+        .OrderByDescending(b=>b.LastUsed).DistinctBy(b=>b.Id).Take(TrayLimit).ToArray();
+
+    internal static Base[] TrayFavorites(Library data)=>
+        new TreeLayout(data,data.Bases.Where(b=>b.Favorite),false).Children("",true)
+            .Take(TrayLimit).Select(row=>row.Item!).ToArray();
 
     System.Drawing.Bitmap? TrayPicture(string command)
     {
@@ -82,24 +90,42 @@ public partial class Main
     internal Forms.ContextMenuStrip RebuildTray()
     {
         var menu=trayMenu!;
+        menu.SuspendLayout();
+        try {FillTray(menu);}
+        finally {menu.ResumeLayout();}
+        return menu;
+    }
+
+    void FillTray(Forms.ContextMenuStrip menu)
+    {
         while(menu.Items.Count>0)menu.Items[0].Dispose();
         void Command(string caption,Action action) =>
             menu.Items.Add(caption,TrayPicture(caption),(_,_)=>Dispatcher.InvokeAsync(()=>Run(action)));
         Command("Открыть стартер",ShowFromTray);
-        menu.Items.Add(new Forms.ToolStripSeparator());
+        var favorites=TrayFavorites(list);
+        var recent=Recent(list);
+        var repeated=favorites.Concat(recent).DistinctBy(b=>b.Id)
+            .GroupBy(b=>b.Name,StringComparer.CurrentCultureIgnoreCase)
+            .Where(group=>group.Count()>1).Select(group=>group.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
         var keys=Protection.ProtectedKeys(list);
         void Section(string caption,Base[] bases)
         {
-            var section=new Forms.ToolStripMenuItem(caption,TrayPicture(caption)){Enabled=bases.Length!=0};
-            menu.Items.Add(section);
+            if(bases.Length==0)return;
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add(new Forms.ToolStripLabel(caption.ToUpperInvariant(),TrayPicture(caption)){
+                Font=trayHeading,ForeColor=System.Drawing.Color.FromArgb(49,96,134),
+                TextAlign=System.Drawing.ContentAlignment.MiddleLeft,Padding=new Forms.Padding(2,2,0,2)
+            });
             foreach(var b in bases)
             {
                 string marker=b.Effective(keys) switch
                 {
                     BaseKind.Production=>"[Р]  ",BaseKind.Test=>"[Т]  ",_=>""
                 };
-                string label=marker+(b.Group.Length>0?b.Group+"  /  ":"")+b.Name;
-                var item=new Forms.ToolStripMenuItem(label.Replace("&","&&"),TrayPicture(b.Remote?"Серверная база":"Файловая база")){ToolTipText=b.Address};
+                var fullName=(b.Group.Length>0?b.Group+"  /  ":"")+b.Name;
+                var label=marker+(repeated.Contains(b.Name)?fullName:b.Name);
+                var item=new Forms.ToolStripMenuItem(label.Replace("&","&&"),TrayPicture(b.Remote?"Серверная база":"Файловая база")){
+                    Tag=b.Id,ToolTipText=fullName+"\n"+b.Address};
                 void StartFromTray(bool designer)
                 {
                     if(b.Cipher!=null && vault.Locked) ShowFromTray();
@@ -112,14 +138,14 @@ public partial class Main
                         ShowFromTray();
                         ChooseUser(b);
                     })));
-                section.DropDownItems.Add(item);
+                menu.Items.Add(item);
             }
         }
-        Section("Избранное",list.Bases.Where(b=>b.Favorite).OrderBy(b=>b.Name).ToArray());
-        Section("Недавние",Recent(list));
+        Section("Избранное",favorites);
+        Section("Недавние",recent);
         menu.Items.Add(new Forms.ToolStripSeparator());
+        Command("Настройки…",()=>{ShowFromTray();Settings();});
         Command("Выход",Close);
-        return menu;
     }
 
     internal void ShowFromTray()
