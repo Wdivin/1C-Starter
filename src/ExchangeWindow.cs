@@ -57,26 +57,6 @@ public partial class Main
             Tell("Список 1С сохранён."+(backup==null?"":"\nПредыдущая версия:\n"+backup));
             return;
         }
-        var launchChanges=chosen.Where(c=>c.Extra!=null && c.Item!=null).Select(c=>c.Item!).Where(b=>{
-            var prior=list.Bases.FirstOrDefault(x=>x.Id==b.Id);
-            return (b.Platform!="" && b.Platform!=prior?.Platform) || (b.Processing!="" && b.Processing!=prior?.Processing)
-                || (b.Options!="" && b.Options!=prior?.Options);
-        }).ToArray();
-        if(launchChanges.Length>0)
-        {
-            var details=string.Join("\n\n",launchChanges.Select(b=>string.Join("\n",new[]{b.Name,b.Platform,b.Processing,b.Options}.Where(x=>x!=""))));
-            var allow=Check("Перенести показанные пути EXE, обработки и ключи запуска");
-            var review=new ScrollViewer{Content=Label(details),MaxHeight=240,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-            if(!Dialog("Параметры запуска из StartManager",Stack(review,allow),()=>{},"Продолжить",620))return;
-            if(allow.IsChecked!=true)
-                foreach(var b in launchChanges)
-                {
-                    var prior=list.Bases.FirstOrDefault(x=>x.Id==b.Id);
-                    b.Platform=prior?.Platform??"";
-                    b.Processing=prior?.Processing??"";
-                    b.Options=prior?.Options??"";
-                }
-        }
         Library? draft=null;
         bool created=false;
         try
@@ -85,6 +65,7 @@ public partial class Main
                 created=copy.Check=="";
                 Unlock(vault,copy);
             });
+            if(!ImportReview.Confirm(list,draft,always:false))return;
             if(!Protection.AllowChanges(list,draft))return;
             if(JsonSerializer.Serialize(list)==JsonSerializer.Serialize(draft)){Tell("Выбранные настройки уже есть в списке.");return;}
             Store.Save(draft,true);

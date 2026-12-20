@@ -80,6 +80,7 @@ public partial class Main
         var count=Header("");
         var filter=Input();
         var include=Check("Восстановить также сохранённые данные входа",true);
+        bool selectiveAccounts=true;
         var panel=Stack();
         var marked=new Dictionary<SnapshotRow,CheckBox>();
         var full=Check("Заменить весь список, включая группы и избранное");
@@ -87,6 +88,7 @@ public partial class Main
         {
             bool replace=full.IsChecked==true;
             panel.IsEnabled=include.IsEnabled=!replace;
+            include.IsChecked=replace || selectiveAccounts;
             count.Text=replace?$"Весь список из снимка · {source.Bases.Count} баз":
                 $"Отмечено: {marked.Count(x=>x.Value.IsChecked==true)} из {rows.Count}     Отсутствуют: {missing}";
         }
@@ -133,11 +135,13 @@ public partial class Main
             foreach(var box in marked.Values)box.IsChecked=false;
             UpdateCount();
         });
+        include.Click+=(_,_)=>selectiveAccounts=include.IsChecked==true;
         full.Click+=(_,_)=>UpdateCount();
         UpdateCount();
         var body=new DockPanel();
         var top=Stack(Label(Path.GetFileName(file)),Field("Поиск",filter,width:70),Row(reset,clear),count);
         var bottom=Stack(Label("«Другой ID» добавит отдельную запись для уже известного подключения."),include,full);
+        bottom.Children.Add(Label("На следующем шаге можно проверить изменения. До записи будет сохранён снимок списка."));
         DockPanel.SetDock(top,Dock.Top);
         DockPanel.SetDock(bottom,Dock.Bottom);
         body.Children.Add(top);
@@ -149,18 +153,14 @@ public partial class Main
             var chosen=marked.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
             bool replace=full.IsChecked==true;
             if(!replace && chosen.Length==0)throw new InvalidOperationException("Отметьте базы для восстановления.");
-            int changes=chosen.Count(x=>x.Kind==MatchKind.Changed);
-            string what=replace?$"Полностью заменить текущий список ({list.Bases.Count}) снимком ({rows.Count})?":
-                $"Добавить записей: {chosen.Length-changes}. Заменить существующих: {changes}.\nОстальные записи сохранятся. Продолжить?";
-            if(!Ask(what+"\nПеред восстановлением будет создана копия списка.","Восстановить","Восстановление списка",replace))
-                throw new OperationCanceledException();
-            result=replace?source:Snapshot.Merge(list,source,chosen.Select(x=>x.Item).ToArray(),include.IsChecked==true,(key,library)=>{
+            result=replace?Clone(source):Snapshot.Merge(list,source,chosen.Select(x=>x.Item).ToArray(),include.IsChecked==true,(key,library)=>{
                 Tell(library==source?"Введите мастер-пароль снимка для переноса учётных записей.":"Введите мастер-пароль текущего списка для повторного шифрования.");
                 Unlock(key,library);
             });
+            if(!ImportReview.Confirm(list,result,replace:replace))throw new OperationCanceledException();
             if(!Protection.AllowChanges(list,result))throw new OperationCanceledException();
             Store.Save(result,true);
-        },"Восстановить",650,540))return;
+        },"Далее",650,540))return;
         vault.Dispose();
         list=result!;
         closed.Clear();tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh();

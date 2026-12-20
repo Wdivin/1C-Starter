@@ -391,6 +391,7 @@ public partial class Main : Window
         Link(service,"Очистить кеш…",ClearCache);
         Link(service,"Установленные платформы…",ShowPlatforms);
         Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});
+        Link(service,"Сменить мастер-пароль…",ChangePassword);
         Link(service,"Настройки…",Settings);
         var help=Menu("Справка");
         Link(help,"Руководство пользователя",()=>GuideWindow.Open(this),"F1");

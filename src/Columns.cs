@@ -98,7 +98,7 @@ public partial class Main
             // Leave the slots of hidden columns intact when the user drags a visible header.
             var visible=new Queue<ColumnChoice>(Table.Columns.Select(c=>layout.Single(x=>Spec(x).Column==c)));
             layout=layout.Select(x=>Table.Columns.Contains(Spec(x).Column)?visible.Dequeue():x).ToArray();
-            Run(()=>Atomic(LayoutFile,JsonSerializer.Serialize(layout,Json)));
+            Run(()=>ProfileRecovery.Write(LayoutFile,JsonSerializer.Serialize(layout,Json)));
         };
         // Use the rows' viewport, which already excludes the vertical scrollbar.
         Bases.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler((_,e)=>
@@ -147,7 +147,7 @@ public partial class Main
 
     internal void ApplyColumns(ColumnChoice[] choices)
     {
-        Atomic(LayoutFile,JsonSerializer.Serialize(choices,Json));
+        ProfileRecovery.Write(LayoutFile,JsonSerializer.Serialize(choices,Json));
         layout=choices;
         FitColumns(available+2,true);
     }

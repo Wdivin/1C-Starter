@@ -34,15 +34,23 @@ sealed class ScheduleRule
 
 enum JobPhase { Running, Done, Retry, Locked, Failed, Skipped }
 record JobState(DateTime Slot,JobPhase Phase,int Attempts,DateTime RetryAt=default,string Message="");
-record ScheduledJob(Guid BaseId,Guid PlanId,string Binding,ScheduleRule Rule,byte[]? Grant=null)
+record ScheduledJob(Guid BaseId,Guid PlanId,string Binding,ScheduleRule Rule,byte[]? Grant=null,ToolApproval? Tool=null)
 {
     internal string Key=>BaseId.ToString("N")+"-"+PlanId.ToString("N");
     internal static string Fingerprint(Base b,BackupPlan p)=>Schedules.Hash(JsonSerializer.Serialize(new{
         b.Key,b.Id,b.Platform,b.Version,b.Bits,Plan=p.Id,p.Template,p.Format,p.Folders,p.Keep,p.Prefix
     }));
-    public bool Matches(Base b,BackupPlan p)=>Binding==Fingerprint(b,p);
+    static string ApprovalKey(Base b,BackupPlan p,ToolApproval? tool)=>
+        p.Format=="ZIP"?Fingerprint(b,p):Schedules.Hash(JsonSerializer.Serialize(new{
+            Settings=Fingerprint(b,p),Tool=tool,Windows=!BackupPlan.IsArchive(p.Format) && b.WindowsAuth,
+            Profile=BackupPlan.IsArchive(p.Format)?null:b.Cipher
+        }));
+    public bool Matches(Base b,BackupPlan p)=>BaseId==b.Id && PlanId==p.Id && (p.Format=="ZIP" || Tool!=null)
+        && Binding==ApprovalKey(b,p,Tool);
     public static ScheduledJob Create(Base b,BackupPlan plan,ScheduleRule rule)=>
-        new(b.Id,plan.Id,Fingerprint(b,plan),rule);
+        Approved(b,plan,rule,plan.Format=="ZIP"?null:ToolApproval.Capture(b,plan.Format));
+    static ScheduledJob Approved(Base b,BackupPlan p,ScheduleRule rule,ToolApproval? tool)=>
+        new(b.Id,p.Id,ApprovalKey(b,p,tool),rule,Tool:tool);
     byte[] Entropy(Base b)=>SHA256.HashData(Encoding.UTF8.GetBytes(Schedules.Instance+Binding+b.Cipher));
     public ScheduledJob Permit(Base b,Login login)
     {
@@ -52,7 +60,7 @@ record ScheduledJob(Guid BaseId,Guid PlanId,string Binding,ScheduleRule Rule,byt
     }
     public Accounts? LoginFor(Base b,BackupPlan p,Vault? vault)
     {
-        if(!Matches(b,p))throw new InvalidOperationException("Изменились параметры базы или сценария. Проверьте расписание.");
+        if(!Matches(b,p))return null;
         if(BackupPlan.IsArchive(p.Format) || b.WindowsAuth || b.Cipher==null)return new();
         if(vault is {Locked:false})return new(){Designer=vault.Open(b).Designer};
         if(Grant==null)return null;
@@ -83,24 +91,47 @@ static class Schedules
     internal static string EnabledFile=>Path.Combine(DirectoryName,"windows.enabled");
     internal static string Notice=>Path.Combine(DirectoryName,"notice.txt");
     internal static void Alert(string message)=>Atomic(Notice,$"{DateTime.Now:dd.MM HH:mm} · {message}");
-    internal static List<ScheduledJob> Jobs()=>File.Exists(Book)?
-        JsonSerializer.Deserialize<List<ScheduledJob>>(File.ReadAllText(Book))??[]:[];
-    internal static ScheduledJob? Find(Base b,BackupPlan plan)=>Jobs().FirstOrDefault(x=>x.BaseId==b.Id && x.PlanId==plan.Id);
-    internal static JobState? State(ScheduledJob job)
+    internal static List<ScheduledJob> ParseJobs(string text)
     {
-        string path=Path.Combine(DirectoryName,job.Key+".json");
-        return File.Exists(path)?JsonSerializer.Deserialize<JobState>(File.ReadAllText(path)):null;
+        var jobs=JsonSerializer.Deserialize<List<ScheduledJob>>(text);
+        if(jobs==null || jobs.Any(j=>j==null || j.Rule==null || j.Binding==null ||
+            j.Tool!=null && (string.IsNullOrWhiteSpace(j.Tool.Exe) || j.Tool.Digest?.Length!=64) || j.BaseId==Guid.Empty ||
+            j.PlanId==Guid.Empty) || jobs.Select(j=>j.Key).Distinct().Count()!=jobs.Count)
+            throw new InvalidDataException("Повреждён список расписаний.");
+        foreach(var job in jobs)job.Rule.Validate();
+        return jobs;
     }
+    internal static List<ScheduledJob> Jobs()=>File.Exists(Book)?ParseJobs(File.ReadAllText(Book)):[];
+    internal static ScheduledJob? Find(Base b,BackupPlan plan)=>Jobs().FirstOrDefault(x=>x.BaseId==b.Id && x.PlanId==plan.Id);
+    internal static string StatePath(ScheduledJob job)=>Path.Combine(DirectoryName,job.Key+".json");
+    internal static JobState ParseState(string text)
+    {
+        var state=JsonSerializer.Deserialize<JobState>(text);
+        if(state==null || state.Slot==default || !Enum.IsDefined(state.Phase) || state.Message==null ||
+            state.Attempts<0 || state.Phase==JobPhase.Retry && state.RetryAt<state.Slot)
+            throw new InvalidDataException("Повреждено состояние задания.");
+        return state;
+    }
+    internal static JobState? State(ScheduledJob job)=>File.Exists(StatePath(job))?ParseState(File.ReadAllText(StatePath(job))):null;
     internal static void Record(ScheduledJob job,JobState state)=>
-        Atomic(Path.Combine(DirectoryName,job.Key+".json"),JsonSerializer.Serialize(state,Json));
+        Atomic(StatePath(job),JsonSerializer.Serialize(state,Json));
 
     internal static void Write(List<ScheduledJob> jobs)
     {
-        Atomic(Book,JsonSerializer.Serialize(jobs,Json));
+        ProfileRecovery.Write(Book,JsonSerializer.Serialize(jobs,Json));
         if(File.Exists(EnabledFile))WindowsSchedule.Configure(jobs,jobs.Count>0);
     }
 
-    internal static void Apply(Base b)
+    static void Suspend(ScheduledJob job)
+    {
+        var jobs=Jobs();
+        int index=jobs.FindIndex(x=>x.Key==job.Key && x.Binding==job.Binding);
+        if(index<0)return;
+        jobs[index]=job with{Binding="",Tool=null,Grant=null};
+        ProfileRecovery.Write(Book,JsonSerializer.Serialize(jobs,Json));
+    }
+
+    internal static void Apply(Base b,bool confirmTool=false)
     {
         var jobs=Jobs();
         bool changed=jobs.RemoveAll(j=>j.BaseId==b.Id && b.BackupPlans.All(p=>p.Id!=j.PlanId))>0;
@@ -115,6 +146,8 @@ static class Schedules
                 plan.Schedule.Validate();
                 var job=ScheduledJob.Create(b,plan,plan.Schedule);
                 if(old?.Binding==job.Binding)job=job with{Grant=old.Grant};
+                else if(confirmTool && job.Tool!=null && !job.Tool.Confirm("Разрешить запуск по расписанию для «"+b.Name+"»?"))
+                    throw new OperationCanceledException("Новое расписание не применено.");
                 jobs.Add(job);
             }
             plan.ScheduleEdited=false;
@@ -164,6 +197,17 @@ static class Schedules
         DateTime? due=!same?slot:last!.Phase==JobPhase.Retry?last.RetryAt:null;
         if(!rule.CatchUp && due.HasValue && now-due.Value>=TimeSpan.FromMinutes(2))
             return Finish(JobPhase.Skipped,"Пропущено по настройке расписания.");
+        FileStream? verified=null;
+        if(plan.Format!="ZIP")
+        {
+            try {verified=job.Tool!.Open(b,plan.Format);}
+            catch(Exception ex) when(ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                if(ex is ToolChangedException)Suspend(job);
+                return Finish(JobPhase.Failed,"Фоновый запуск остановлен. "+ex.Message+" Проверьте программу и сохраните расписание заново.");
+            }
+        }
+        using var pinned=verified;
         Accounts? credentials;
         try {credentials=login();}
         catch(Exception ex){return Finish(JobPhase.Failed,ex.Message);}
@@ -178,7 +222,9 @@ static class Schedules
             {
                 using var check=IntegrityTarget.Exclusive(Path.Combine(Full(b.Folder),"1Cv8.1CD"));
             }
-            await Backup.Save(b,credentials,plan,purpose:Backup.Scheduled);
+            var run=Clone(b);
+            if(!BackupPlan.IsArchive(plan.Format))run.Platform=pinned!.Name;
+            await Backup.Save(run,credentials,plan,purpose:Backup.Scheduled,archiveExe:pinned?.Name);
             return Finish(JobPhase.Done,log:false);
         }
         catch(Exception ex)

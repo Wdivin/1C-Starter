@@ -32,6 +32,9 @@ static class PlatformChecks
             !ConfigReader.Failure(unidentified).Contains("Windows"),"unidentified user differs from missing rights and license failures");
         cache.Record(file,null,denied);
         Verify(denied.Contains("прав") && cache.Get(file)?.Info==null && file.Config=="Вручную" && file.Release=="2.0","denied access preserves manual values");
+        file.Platform=Full(@"fixture\1cv8.exe");
+        Directory.CreateDirectory(Full("fixture"));
+        File.WriteAllText(file.Platform,"test client");
         cache.SetAuto(file,true);
         var info=new ConfigInfo("Проверка","3.0");
         cache.Record(file,info,"");
@@ -43,6 +46,7 @@ static class PlatformChecks
         var copy=Backup.NewBase(file,"Копия","Копия настроек","Копии");
         Verify(cache.Get(changed)==null && cache.Get(copy)==null && copy.InheritedConfiguration,"other connection and copied base unverified");
         cache.Forget(file);
+        file.Platform="";
         Verify(await Diagnostics.Connection(file,default)=="Файл 1Cv8.1CD доступен для чтения.","readable 1CD");
         Verify((await Diagnostics.Connection(changed,default)).Contains("не найден"),"missing 1CD");
         using var listener=new TcpListener(IPAddress.Loopback,0);

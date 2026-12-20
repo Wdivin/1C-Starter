@@ -82,8 +82,9 @@ public partial class Main
             grant.Content=r?.Job.Grant==null?"Разрешить вход…":"Отозвать вход";
             retry.Visibility=r is {Valid:true,State.Phase:JobPhase.Locked}?Visibility.Visible:Visibility.Collapsed;
             string info=r==null?"Задайте расписание в F2 → Резервное копирование → Расписание.":
-                !r.Valid?"Сценарий, путь или параметры запуска изменились. Проверьте их и заново примените расписание или отключите его.":
+                !r.Valid?"Нет действующего разрешения или изменились настройки. Проверьте программу и подтвердите расписание через «Изменить».":
                 $"{r.Item!.Location()} · {r.Plan!.Format} · {string.Join(", ",r.Plan.Folders)}\n"+
+                (r.Job.Tool==null?"":"Программа: "+r.Job.Tool.Exe+"\n")+
                 (r.State==null?"Запусков ещё не было.":$"Плановое время {r.State.Slot:dd.MM.yyyy HH:mm}. Попыток: {r.State.Attempts}. {r.State.Message}");
             details.Text=info;
         }
@@ -114,7 +115,12 @@ public partial class Main
         edit.Click+=(_,_)=>Run(()=>{
             if(RowNow() is not {Item:{} b,Plan:{} plan} r)return;
             var change=ScheduleDialog.Edit(plan.Name,r.Job.Rule);
-            if(change.Accepted)Replace(r,change.Rule==null?null:ScheduledJob.Create(b,plan,change.Rule) with {Grant=r.Valid?r.Job.Grant:null});
+            if(!change.Accepted)return;
+            if(change.Rule==null){Replace(r,null);return;}
+            var next=ScheduledJob.Create(b,plan,change.Rule);
+            if(next.Binding==r.Job.Binding)next=next with{Grant=r.Job.Grant};
+            else if(next.Tool!=null && !next.Tool.Confirm("Разрешить запуск по расписанию для «"+b.Name+"»?"))return;
+            Replace(r,next);
         });
         remove.Click+=(_,_)=>Run(()=>{
             if(RowNow() is {} r && Ask($"Отключить расписание «{r.Scenario}» для «{r.Name}»? Копии сохранятся."))Replace(r,null);
@@ -122,7 +128,8 @@ public partial class Main
         grant.Click+=(_,_)=>Run(()=>{
             if(RowNow() is not {Valid:true,Item:{} b} r)return;
             if(r.Job.Grant!=null){Replace(r,r.Job with{Grant=null});return;}
-            if(!Ask($"Разрешить автоматический вход для «{b.Name}» · «{r.Scenario}»?\nДля этого пользователя Windows на данном ПК будет сохранена защищённая копия данных входа Конфигуратора. Мастер-пароль не сохраняется."))return;
+            using var tool=r.Job.Tool!.Open(b,r.Plan!.Format);
+            if(!Ask($"Разрешить автоматический вход для «{b.Name}» · «{r.Scenario}»?\n{tool.Name}\nДля этого пользователя Windows на данном ПК будет сохранена защищённая копия данных входа Конфигуратора. Мастер-пароль не сохраняется."))return;
             var account=Credentials(b).Designer;
             Replace(r,r.Job.Permit(b,account));
         });

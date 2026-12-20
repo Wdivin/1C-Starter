@@ -14,7 +14,7 @@ record ArchivePaths(string SevenZip="",string Rar="")
             if(!File.Exists(Full(path)) || (seven ? file is not ("7z.exe" or "7za.exe") : file!="rar.exe"))
                 throw new InvalidDataException(seven?"Выберите 7z.exe или 7za.exe.":"Выберите консольный Rar.exe из комплекта WinRAR.");
         }
-        Atomic(Settings,JsonSerializer.Serialize(this,Json));
+        ProfileRecovery.Write(Settings,JsonSerializer.Serialize(this,Json));
     }
 
     static IEnumerable<string> Folders(bool seven)
@@ -181,10 +181,10 @@ sealed record ArchiveTool(string Exe)
         return result;
     }
 
-    internal static async Task Create(string folder,string path,IProgress<BackupStep>? progress)
+    internal static async Task Create(string folder,string path,IProgress<BackupStep>? progress,string? archiveExe=null)
     {
         string format=Format(path);
-        var tool=ArchivePaths.Read().Resolve(format);
+        var tool=archiveExe==null?ArchivePaths.Read().Resolve(format):new ArchiveTool(archiveExe);
         string[] args=tool.Seven?["a","-t7z","-mx=3","-mmt=2","-si"+Database,"-bd","-bso0","--",path]:
             ["a","-cfg-","-idq","-si"+Database,"-m3","-o-",path];
         long length;

@@ -145,12 +145,30 @@ public partial class Main
         DockPanel.SetDock(header,Dock.Top);
         DockPanel.SetDock(footer,Dock.Bottom);
         body.Children.Add(header);body.Children.Add(footer);body.Children.Add(items);
+        Button? repair=null;
+        if(unavailable!=null && ProfileRecovery.CanRestoreHistory(b))
+        {
+            repair=Btn("Вернуть историю…",()=>{
+                CheckNotScheduled(b);
+                if(!Ask("Восстановить историю из последней локальной копии? Исходный файл будет сохранён с расширением .damaged. Данные базы и архивы останутся на месте.",
+                    "Вернуть историю","Восстановление истории"))return;
+                var damaged=ProfileRecovery.RestoreHistory(b);
+                history=Backup.History(b);
+                unavailable=null;
+                external=null;
+                items.ItemsSource=history;
+                header.Text=b.Name+"    ·    "+history.Count+" записей";
+                if(history.Count>0)items.SelectedIndex=0;else Pick(null);
+                repair!.Visibility=Visibility.Collapsed;
+                Tell("История восстановлена. Прежний файл:\n"+damaged);
+            });
+        }
         Selection? result=null;
         if(!Dialog("История и восстановление",body,()=>{
             if(location.SelectedItem is not string path || action.SelectedIndex<0)throw new InvalidOperationException("Выберите копию или откройте файл.");
             Backup.CheckInputName(path);
             result=new(path,external==null?records[location.SelectedIndex]:null,action.SelectedItem as string==create);
-        },"Далее",795,490))return null;
+        },"Далее",795,490,extra:repair))return null;
         return result;
     }
 

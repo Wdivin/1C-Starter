@@ -101,7 +101,7 @@ sealed class Exchange
                         $"Сценариев добавится: {b.BackupPlans.Count-count}"}.Where(x=>x.Length>0));
                     if(b.Platform!="")detail+="\nEXE: "+b.Platform;
                     if(b.Processing!="")detail+="\nОбработка: "+b.Processing;
-                    if(b.Options!="" && b.Options!=old?.Options)detail+="\nПараметры: "+b.Options;
+                    if(b.Options!="" && b.Options!=old?.Options)detail+="\nПараметры: "+ImportReview.Display(b.Options);
                     if(b.BackupPlans.Count>count)
                         detail+="\n"+string.Join("\n",b.BackupPlans.Skip(count).Select(p=>p.Name+" · "+string.Join(", ",p.Folders)));
                     if(extra.Passwords!=0)detail+="\nПароли для повторного ввода: "+LegacyProfile.Roles(extra.Passwords);

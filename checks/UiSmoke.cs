@@ -126,6 +126,34 @@ static class UiSmoke
         if(target.Text!="/Debug")throw new Exception("Cancel changed arguments");
         var snapshot=Directory.GetFiles(Paths.Snapshots).First();
         Modal(()=>main.RestorePreview(snapshot),"Восстановление списка баз");
+        var baseline=Store.Read(Store.FileName);
+        baseline.Bases[1].Name="Торговля";
+        var proposal=Paths.Clone(baseline);
+        var changed=proposal.Bases[1];
+        changed.Name="Торговля · филиал";
+        changed.Version="8.5";
+        changed.Platform=@"Платформы\8.5\bin\1cv8.exe";
+        changed.Processing=@"Обработки\Отчёт.epf";
+        changed.Options="/Debug";
+        changed.Repository=@"Хранилища\Торговля";
+        changed.Favorite=true;
+        Modal(()=>ImportReview.Confirm(baseline,proposal),"Проверка изменений",window=>{
+            var body=(DockPanel)((DockPanel)window.Content).Children[1];
+            var check=body.Children.OfType<StackPanel>().Single().Children.OfType<CheckBox>().Single();
+            var table=(Grid)body.Children.OfType<ScrollViewer>().Single().Content;
+            if(check.IsChecked!=false || !table.Children.OfType<Border>().Any(c=>(c.Child as TextBlock)?.Text==changed.Platform))
+                throw new Exception("Unsafe or incomplete review");
+            TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)window.Content),"review");
+        });
+        Modal(()=>Find(Find(main.Menus,"Сервис"),"Сменить мастер-пароль…").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),
+            "Смена мастер-пароля",window=>{
+                TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)window.Content),"password-change");
+                PressHelp(window);
+                var topic=window.OwnedWindows.OfType<GuideWindow>().Single();
+                if(topic.Navigation.SelectedItem is not HelpTopic {Title:"Защита профиля"})throw new Exception("Password help missing");
+                topic.Close();
+            });
+        if(File.ReadAllText(Store.FileName)!=original)throw new Exception("Cancelled review changed profile");
         var demo=Store.Read(Store.FileName).Bases.First();
         Modal(()=>Main.SelectUser(demo,[new UserProfile{Label="Первый"},new UserProfile{Label="Второй"}]),"Запуск от имени пользователя");
         var exchange=new Exchange(new Library(),V8List.Open(Paths.Full("test.v8i")));

@@ -17,7 +17,7 @@ static partial class Backup
         foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c,'_');
         return Path.Combine(Full(b.BackupDir),$"{name}_{DateTime.Now:yyyyMMdd_HHmmss_fff}."+b.Format.ToLowerInvariant());
     }
-    public static async Task Run(Base b, Accounts accounts, string path, bool restore, IProgress<BackupStep>? progress=null)
+    public static async Task Run(Base b, Accounts accounts, string path, bool restore, IProgress<BackupStep>? progress=null,string? archiveExe=null)
     {
         string format = Path.GetExtension(path).ToLowerInvariant();
         if(restore)CheckInputName(path);
@@ -33,7 +33,7 @@ static partial class Backup
             {
                 if (restore || b.Remote) throw new InvalidOperationException("Архивы предназначены для закрытых файловых баз. Восстановление доступно только в новую папку.");
                 if(format==".zip")await Task.Run(()=>Zip(Full(b.Folder),temp,progress));
-                else await ArchiveTool.Create(Full(b.Folder),temp,progress);
+                else await ArchiveTool.Create(Full(b.Folder),temp,progress,archiveExe);
             }
             else
             {

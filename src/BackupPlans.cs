@@ -68,26 +68,31 @@ static partial class Backup
     {
         var history=History(b);
         history.Insert(0,new(DateTimeOffset.Now,plan.Id,plan.Name,b.Version,plan.Format,Scheduled,[],message));
-        Atomic(Index(b),JsonSerializer.Serialize(history,Json));
+        ProfileRecovery.Write(Index(b),JsonSerializer.Serialize(history,Json));
     }
-    static string Index(Base b)=>Path.Combine(Data,"BackupHistory",b.Id.ToString("D")+".json");
+    internal static string Index(Base b)=>Path.Combine(Data,"BackupHistory",b.Id.ToString("D")+".json");
     static string Pending(Base b)=>Index(b)+".pending";
 
     // Recovery is informational. A file left after a crash has no verified hash yet.
     sealed record InFlight(Guid Id,DateTimeOffset Started,Guid PlanId,string Scenario,string Platform,
         string Format,string Purpose,string[] Destinations);
 
+    internal static List<HistoryEntry> ParseHistory(string text)
+    {
+        var rows=JsonSerializer.Deserialize<List<HistoryEntry>>(text,Json);
+        if(rows==null || rows.Any(row=>row==null || row.Files==null || row.Error==null ||
+            row.Files.Any(f=>f==null || string.IsNullOrWhiteSpace(f.Path) || f.Length<=0 ||
+                f.Hash==null || !Regex.IsMatch(f.Hash,@"^[0-9a-fA-F]{64}$"))))
+            throw new InvalidDataException("Некорректные записи в истории.");
+        return rows;
+    }
     public static List<HistoryEntry> History(Base b)
     {
         try
         {
-            List<HistoryEntry>? rows;
-            try {rows=JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(Index(b)),Json);}
+            List<HistoryEntry> rows;
+            try {rows=ParseHistory(File.ReadAllText(Index(b)));}
             catch(Exception ex) when(ex is FileNotFoundException or DirectoryNotFoundException){rows=[];}
-            if(rows==null || rows.Any(row=>row==null || row.Files==null || row.Error==null ||
-                row.Files.Any(f=>f==null || string.IsNullOrWhiteSpace(f.Path) || f.Length<=0 ||
-                    f.Hash==null || !Regex.IsMatch(f.Hash,@"^[0-9a-fA-F]{64}$"))))
-                throw new InvalidDataException("Некорректные записи в истории.");
             if(File.Exists(Pending(b)))
             {
                 var job=JsonSerializer.Deserialize<InFlight>(File.ReadAllText(Pending(b)),Json);
@@ -167,7 +172,7 @@ static partial class Backup
 
     static void WriteHistory(Base b,List<HistoryEntry> history,bool afterPruning=false)
     {
-        try {Atomic(Index(b),JsonSerializer.Serialize(history,Json));}
+        try {ProfileRecovery.Write(Index(b),JsonSerializer.Serialize(history,Json));}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
         {
             var entry=history[0];
@@ -212,7 +217,7 @@ static partial class Backup
 
     // Called from a background task. Commit the history before rotating old copies.
     public static async Task<HistoryEntry> Save(Base b,Accounts accounts,BackupPlan plan,
-        IProgress<BackupStep>? progress=null,string purpose="План")
+        IProgress<BackupStep>? progress=null,string purpose="План",string? archiveExe=null)
     {
         plan.Validate(b);
         var history=History(b);
@@ -250,7 +255,7 @@ static partial class Backup
                         platform=FileVersionInfo.GetVersionInfo(Launch.Resolve(b,true)).FileVersion??b.Version;
                     progress?.Report(new("Создание "+plan.Format+" · "+b.Name));
                     started=true;
-                    await Run(b,accounts,path,false,progress);
+                    await Run(b,accounts,path,false,progress,archiveExe);
                     published=true;
                     progress?.Report(new("Проверка файла "+candidate));
                     files.Add(new(SavePath(path),new FileInfo(path).Length,Hash(path)));

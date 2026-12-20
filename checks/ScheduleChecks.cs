@@ -64,7 +64,9 @@ static class ScheduleChecks
                 File.Exists(prior) && Backup.History(b).First().Status=="Частично","partial backup does not rotate");
             var changed=Clone(b);changed.Folder="unrelated";
             Check(!job.Matches(changed,plan),"connection change pauses schedule");
-            var remote=new Base{Name="Server",Server="test",Catalog="db",Remote=true,Cipher="cipher"};
+            var remote=new Base{Name="Server",Server="test",Catalog="db",Remote=true,Cipher="cipher",Platform=Full(@"fixture\1cv8.exe")};
+            Directory.CreateDirectory(Full("fixture"));
+            File.WriteAllText(remote.Platform,"test client");
             var dt=new BackupPlan();
             var auth=ScheduledJob.Create(remote,dt,job.Rule);
             Check(auth.LoginFor(remote,dt,null)==null,"no implicit offline login");

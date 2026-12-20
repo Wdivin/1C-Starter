@@ -157,6 +157,10 @@ static class MenuArt
                 if(command=="Установленные платформы…")
                     Fill(blue,"M4,5 H12 V6.5 H4 Z M4,7.5 H10 V9 H4 Z");
                 break;
+            case "Сменить мастер-пароль…":
+                Dot(gold,5,5,4.4);Dot(white,5,5,2.1);
+                Stroke(gold,"M8,8 L14,14 M11,11 L13,9 M13,13 L15,11",1.9);
+                break;
             case "Заблокировать пароли":
                 Stroke(slate,"M4.5,7 V5 A3.5,3.5 0 1 1 11.5,5 V7",1.7);
                 Box(gold,2,6,12,9,1.5);

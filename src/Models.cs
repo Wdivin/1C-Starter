@@ -178,7 +178,7 @@ static class Store
                     if (Regex.IsMatch(Path.GetFileName(f), @"^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d-\d{3} Авто [a-f0-9]{5}\.json$"))
                         File.Delete(f);
             }
-            catch (IOException) { }
+            catch (Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
             catch (UnauthorizedAccessException) { }
         }
     }
@@ -232,11 +232,44 @@ sealed class Vault : IDisposable
     }
     public Accounts Open(Base b)
     {
-        var active=b.Cipher==null?new Accounts():JsonSerializer.Deserialize<Accounts>(Decrypt(key!,b.Id,b.Cipher))!;
+        if(b.Cipher!=null && Locked)throw new InvalidOperationException("Откройте хранилище паролей.");
+        var active=b.Cipher==null?new Accounts():JsonSerializer.Deserialize<Accounts>(Decrypt(key!,b.Id,b.Cipher));
+        if(active?.Others==null || active.Others.Prepend(active).Any(p=>p==null || p.Label==null ||
+            p.Logins.Any(l=>l==null || l.Name==null || l.Password==null)))
+            throw new InvalidDataException("Повреждены сохранённые профили базы.");
         active.Windows=b.WindowsAuth;
         active.Pending=b.PasswordsToEnter;
         return active;
     }
     public void Seal(Base b, Accounts a) => b.Cipher = Encrypt(key!, b.Id, JsonSerializer.Serialize(a));
+    internal static Library Rekey(Library current,string password,string replacement)
+    {
+        if(current.Check=="")throw new InvalidOperationException("Хранилище ещё не создано.");
+        if(replacement.Length<8 || replacement==password)
+            throw new InvalidDataException("Новый пароль должен отличаться от текущего и содержать не менее 8 символов.");
+        current.Validate();
+        using var before=new Vault();
+        before.Unlock(current,password);
+        var draft=Clone(current);
+        draft.Salt=draft.Check="";
+        using var after=new Vault();
+        after.Unlock(draft,replacement);
+        foreach(var b in draft.Bases.Where(b=>b.Cipher!=null))
+        {
+            try
+            {
+                var accounts=before.Open(b);
+                after.Seal(b,accounts);
+                if(JsonSerializer.Serialize(after.Open(b))!=JsonSerializer.Serialize(accounts))
+                    throw new InvalidDataException("Проверка профиля не пройдена.");
+            }
+            catch(Exception ex) when(ex is CryptographicException or InvalidDataException or JsonException)
+            {
+                throw new InvalidDataException($"Не удалось проверить профили «{b.Name}». Пароль не изменён.",ex);
+            }
+        }
+        draft.Validate();
+        return draft;
+    }
     public void Dispose() { if (key != null) CryptographicOperations.ZeroMemory(key); key = null; }
 }

@@ -58,7 +58,7 @@ record PlatformCatalog(List<Platform> Clients,List<PlatformSource> Sources)
     {
         lock(Sync)
         {
-            Atomic(Config,JsonSerializer.Serialize(paths,Json));
+            ProfileRecovery.Write(Config,JsonSerializer.Serialize(paths,Json));
             cachedRoot=Root;
             cached=value;
         }

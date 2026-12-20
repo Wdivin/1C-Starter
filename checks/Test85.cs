@@ -50,6 +50,7 @@ static class Test85
         if(!(v85=="8.5" || v85.StartsWith("8.5.")) || !(v83=="8.3" || v83.StartsWith("8.3.")))
             throw new ArgumentException("Сначала укажите релиз 8.5, затем 8.3.");
         Root=Path.Combine(AppContext.BaseDirectory,"meta-"+Guid.NewGuid().ToString("N")[..8]);
+        Schedules.TestDirectory=Full("schedule");
         Directory.CreateDirectory(Root);
         var bases=new Library();
         foreach(var line in new[]{"8.5","8.3"})

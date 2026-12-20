@@ -126,6 +126,7 @@ public partial class Main
         {
             if(id!=b.Id)return;
             var state=configs.Get(b);
+            autoCheck.IsChecked=state?.Auto==true;
             var info=state?.Info;
             detected.Text=info!=null?info.Name+" · "+(info.Version==""?"релиз не указан":info.Version):
                 original==""?"Не определены":b.InheritedConfiguration?"Копия ещё не проверена":"Указаны вручную";
@@ -137,8 +138,14 @@ public partial class Main
             reset.Visibility=state==null?Visibility.Collapsed:Visibility.Visible;
         }
         autoCheck.Click+=(_,_)=>Run(()=>{
-            configs.SetAuto(b,autoCheck.IsChecked==true);
-            ShowCheck(b.Id);
+            try
+            {
+                bool enable=autoCheck.IsChecked==true;
+                var approval=enable?ToolApproval.Capture(b):null;
+                if(approval!=null && !approval.Confirm("Разрешить фоновое чтение конфигурации «"+b.Name+"»?"))return;
+                configs.SetAuto(b,enable,approval);
+            }
+            finally {ShowCheck(b.Id);}
         });
         ShowCheck(b.Id);
         CheckChanged+=ShowCheck;

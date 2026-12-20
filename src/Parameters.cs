@@ -123,7 +123,7 @@ static class Parameters
         body.Children.Add(top);body.Children.Add(bottom);body.Children.Add(choices);
         Dialog("Конструктор параметров запуска",body,()=>{
             Launch.Parse(line.Text);
-            Atomic(FileName,JsonSerializer.Serialize(custom,Json));
+            ProfileRecovery.Write(FileName,JsonSerializer.Serialize(custom,Json));
             target.Text=line.Text;
         },"Применить",680,535);
     }

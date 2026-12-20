@@ -21,8 +21,11 @@ internal static class Program
             Directory.CreateDirectory(Data);
             using var single=OpenLock(args is ["--autostart"]);
             if(single==null)return;
-            var app=new Application {Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
+            // Recovery dialogs may be the only open windows before Main exists.
+            var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown,
+                Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
             GuideWindow.Register();
+            var recovery=ProfileRecovery.Check();
             Library list;
             if(File.Exists(Store.FileName))
             {
@@ -33,6 +36,7 @@ internal static class Program
                     var file=FileDialog("Список стартера|*.json",Snapshots);
                     if(file==null)return;
                     list=Store.Read(file);
+                    if(!ImportReview.Confirm(new Library(),list))return;
                     File.Copy(Store.FileName,Store.FileName+"."+Guid.NewGuid()+".damaged");
                     Store.Save(list,true);
                 }
@@ -51,9 +55,11 @@ internal static class Program
             }
             var main=new Main(list);
             app.MainWindow=main;
+            app.ShutdownMode=ShutdownMode.OnMainWindowClose;
             app.Startup+=(_,_)=>{
                 main.OpenAtStartup(Startup.Mode);
                 Startup.Listen(main);
+                if(recovery.Count>0)Tell("Проверка настроек при запуске\n\n"+string.Join("\n\n",recovery));
             };
             app.Run();
             Updates.OnExit();

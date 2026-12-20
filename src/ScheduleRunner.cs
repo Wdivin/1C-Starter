@@ -18,7 +18,7 @@ public partial class Main
     {
         try
         {
-            Schedules.Apply(b);
+            Schedules.Apply(b,confirmTool:true);
             if(Schedules.Jobs().Any(j=>j.BaseId==b.Id && b.BackupPlans.Any(p=>p.Id==j.PlanId && !j.Matches(b,p))))
                 Tell("Параметры задания изменились. Для возобновления подтвердите расписание в «Сервис → Расписание копий».");
         }
@@ -32,10 +32,18 @@ public partial class Main
             SystemEvents.PowerModeChanged+=PowerChanged;
             scheduleTimer.Start();
             Run(()=>{
-                if(!File.Exists(Schedules.Notice))return;
-                var message=File.ReadAllText(Schedules.Notice);
-                File.Delete(Schedules.Notice);
-                Tell("Резервирование по расписанию\n"+message+"\nПодробности — Сервис → Расписание копий.",true);
+                if(File.Exists(Schedules.Notice))
+                {
+                    var message=File.ReadAllText(Schedules.Notice);
+                    File.Delete(Schedules.Notice);
+                    Tell("Резервирование по расписанию\n"+message+"\nПодробности — Сервис → Расписание копий.",true);
+                }
+                var paused=Schedules.Jobs().Count(job=>{
+                    var b=list.Bases.Find(x=>x.Id==job.BaseId);
+                    var p=b?.BackupPlans.Find(x=>x.Id==job.PlanId);
+                    return b==null || p==null || !job.Matches(b,p);
+                });
+                if(paused>0)NotifySchedule($"Приостановлено заданий: {paused}. Подтвердите настройки.");
             });
             Guard(Poll);
         };

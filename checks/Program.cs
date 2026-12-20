@@ -49,6 +49,9 @@ static class Tests
         if (args is ["--metadata",..])throw new ArgumentException("--metadata [VERSION_8.5 VERSION_8.3]");
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        Schedules.TestDirectory=Full("schedule");
+        if(args is ["--profile"]){ProfileChecks.Run().GetAwaiter().GetResult();return;}
+        if(args is ["--profile-example"]){ProfileChecks.Example();return;}
         if(args is ["--foreground", "8.3" or "8.5"]){ForegroundChecks.Run(args[1]);return;}
         if(args is ["--tray-menu"]){TrayChecks.Run();return;}
         if(args is ["--tree"]) {TreeChecks.Run();return;}
@@ -162,12 +165,15 @@ static class Tests
         }
         DailyUse.Run(b,a);
         WorkspaceChecks.Run(snapshot);
+        Schedules.TestDirectory=Full("schedule");
         PlatformChecks.Run(snapshot.Bases[0]).GetAwaiter().GetResult();
         IntegrityChecks.Run().GetAwaiter().GetResult();
         ArchiveChecks.Run().GetAwaiter().GetResult();
         ScheduleChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
+        Schedules.TestDirectory=Full("schedule");
         AuditChecks.Run().GetAwaiter().GetResult();
+        ProfileChecks.Run().GetAwaiter().GetResult();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         GuideWindow.Register();
         Assert(GuideWindow.Topics.Length>=15 && GuideWindow.Topics.Any(t=>t.Matches("Ctrl+Shift+F7")) &&
