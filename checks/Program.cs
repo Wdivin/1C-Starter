@@ -48,6 +48,7 @@ static class Tests
         if (args is ["--metadata",..])throw new ArgumentException("--metadata [VERSION_8.5 VERSION_8.3]");
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        if(args is ["--tree"]) {TreeChecks.Run();return;}
         if(args is ["--crash-fixture",var stage]){ResilienceChecks.Worker(stage).GetAwaiter().GetResult();return;}
         if(args is ["--resilience"]){ResilienceChecks.Run().GetAwaiter().GetResult();ResilienceChecks.ResumeInTray();return;}
         if(args is ["--full-disk",var drive,var label]){FullDiskChecks.Run(drive,label).GetAwaiter().GetResult();return;}
@@ -184,7 +185,7 @@ static class Tests
         }
         window.Search.Text="а";
         window.Search.Clear();
-        Assert(window.Bases.Items.Count==4,"WPF list, groups, filter");
+        Assert(window.Bases.Items.Count==6 && window.Bases.Items.OfType<Entry>().Count(e=>e.StarredSection)==2,"WPF list, favorites, groups, filter");
         var root=(FrameworkElement)window.Content;
         window.Content=null;
         var frame=new Border{Background=window.Background,Child=root,Width=982,Height=590};

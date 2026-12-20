@@ -33,9 +33,9 @@ public partial class Main
         stop.Click+=(_,_)=>{
             var export=current;
             if(export?.Active!=true)return;
-            if(MessageBox.Show(dialog,"Завершить процесс Конфигуратора, выполняющий выгрузку?\n\n"+
+            if(Ask("Завершить процесс Конфигуратора, выполняющий выгрузку?\n\n"+
                 "Неполный файл будет удалён. Предыдущие копии сохранятся. База может оставаться занятой ещё некоторое время.",
-                "Остановка выгрузки",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes)
+                "Остановить","Остановка выгрузки",true,dialog))
                 export.RequestStop();
         };
         dialog.Show();

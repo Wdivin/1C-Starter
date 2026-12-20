@@ -3,9 +3,48 @@ namespace Starter;
 static class UI
 {
     public static Brush ColorOf(string hex) => (Brush)new BrushConverter().ConvertFromString(hex)!;
-    public static Window? Owner => Application.Current.Windows.OfType<Window>().LastOrDefault(x=>x.IsActive);
-    public static void Tell(string text, bool error=false) => MessageBox.Show(text,"Стартер 1С",MessageBoxButton.OK,error ? MessageBoxImage.Warning : MessageBoxImage.Information);
-    public static bool Ask(string text) => MessageBox.Show(text,"Стартер 1С",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes;
+    public static Window? Owner => Application.Current?.Windows.OfType<Window>().LastOrDefault(x=>x.IsActive);
+    public static void Tell(string text, bool error=false) =>
+        Notice(text,error?"Ошибка":"Стартер 1С",null,error);
+    public static bool Ask(string text,string accept="Да",string title="Подтверждение",bool danger=false,Window? owner=null)=>
+        Notice(text,title,accept,danger,owner);
+
+    static bool Notice(string text,string title,string? accept,bool warning,Window? parent=null)
+    {
+        var owner=parent??Owner;
+        var window=new Window{Title=title,Owner=owner,Width=Math.Min(460,SystemParameters.WorkArea.Width-20),
+            FontFamily=new FontFamily("Segoe UI"),FontSize=13,SizeToContent=SizeToContent.Height,
+            ResizeMode=ResizeMode.NoResize,ShowInTaskbar=owner==null,Background=Brushes.White,
+            WindowStartupLocation=owner==null?WindowStartupLocation.CenterScreen:WindowStartupLocation.CenterOwner};
+        var accent=ColorOf(warning?"#B34932":"#206391");
+        var symbol=new TextBlock{Text=warning?"\uE7BA":accept!=null?"\uE9CE":"\uE946",
+            FontSize=22,FontFamily=new FontFamily("Segoe MDL2 Assets"),Foreground=accent,Margin=new Thickness(0,1,12,0)};
+        var copy=new TextBox{Text=text,TextWrapping=TextWrapping.Wrap,IsReadOnly=true,BorderThickness=new Thickness(0),
+            Background=Brushes.Transparent,Padding=new Thickness(0),Margin=new Thickness(0),IsTabStop=false,
+            VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=SystemParameters.WorkArea.Height*0.55};
+        var message=new DockPanel{Margin=new Thickness(18,19,18,18)};
+        message.Children.Add(symbol);
+        message.Children.Add(copy);
+        var dismiss=Btn(accept==null?"ОК":accept=="Да"?"Нет":"Отмена",()=>window.DialogResult=accept==null);
+        dismiss.IsCancel=true;
+        dismiss.IsDefault=accept==null;
+        dismiss.MinWidth=92;
+        var actions=Row();
+        actions.HorizontalAlignment=HorizontalAlignment.Right;
+        if(accept!=null)
+        {
+            var yes=Btn(accept,()=>window.DialogResult=true);
+            yes.MinWidth=96;
+            yes.Tag=warning?"Danger":"Primary";
+            actions.Children.Add(yes);
+        }
+        actions.Children.Add(dismiss);
+        var footer=new Border{Background=ColorOf("#F5F7F9"),BorderBrush=ColorOf("#E2E7EB"),
+            BorderThickness=new Thickness(0,1,0,0),Padding=new Thickness(10,8,10,8),Child=actions};
+        window.Content=Stack(message,footer);
+        window.Loaded+=(_,_)=>dismiss.Focus();
+        return window.ShowDialog()==true;
+    }
     public static async void Guard(Func<Task> action)
     {
         try { await action(); }
@@ -62,13 +101,14 @@ static class UI
     public static Button Browse(TextBox t,string? filter=null) => Btn("…",()=> t.Text=(filter==null?FolderDialog():FileDialog(filter))??t.Text,"Обзор");
     public static bool Dialog(string title,FrameworkElement body,Action ok,string accept="Сохранить",double width=520,double height=0,Button? extra=null,CheckBox? permission=null)
     {
-        var d = new Window {Title=title,Width=width,Owner=Owner,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+        var d = new Window {Title=title,Width=width,Owner=Owner,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=ColorOf("#F7F9FB"),
             MaxHeight=SystemParameters.WorkArea.Height-16,MinWidth=Math.Min(width,420),MinHeight=150};
         if (height>0) d.Height=height;
         else d.SizeToContent=SizeToContent.Height;
         var apply=Btn(accept,()=>{ok(); d.DialogResult=true;});
         if(permission!=null)apply.SetBinding(UIElement.IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=permission});
         apply.IsDefault=true;
+        apply.Tag="Primary";
         var cancel=Btn("Закрыть",()=>d.DialogResult=false);
         cancel.IsCancel=true;
         cancel.MinWidth=apply.MinWidth=96;

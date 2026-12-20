@@ -21,20 +21,21 @@ public partial class Main
     }
 
     Action? cancelMove;
+    sealed record DropTarget(string Parent,Entry? Anchor=null,bool After=false,bool Stars=false);
 
     void InitMoving()
     {
-        Guid? pressed=null;
+        Entry? pressed=null;
         Point origin=default;
         ListViewItem? highlight=null;
         long lastScroll=0;
         var idle=RootDrop.Background;
         var active=ColorOf("#CBE8FA");
-        void Mark(ListViewItem? row,bool root=false)
+        void Mark(ListViewItem? row,bool root=false,string style="Drop")
         {
             if(highlight!=null)highlight.Tag=null;
             highlight=row;
-            if(row!=null)row.Tag="Drop";
+            if(row!=null)row.Tag=style;
             RootDrop.Background=root?active:idle;
         }
         void ResetMove()
@@ -50,15 +51,29 @@ public partial class Main
         bool Moved(Point p)=>Math.Abs(p.X-origin.X)>=SystemParameters.MinimumHorizontalDragDistance ||
                             Math.Abs(p.Y-origin.Y)>=SystemParameters.MinimumVerticalDragDistance;
 
-        string? Destination(Point p,bool scrolling)
+        DropTarget? Destination(Point p,bool scrolling)
         {
             bool inside=p.X>=0 && p.X<Bases.ActualWidth && p.Y>=0 && p.Y<Bases.ActualHeight;
             bool root=inside && p.Y<29;
             var hit=inside && !root?VisualTreeHelper.HitTest(Bases,p)?.VisualHit:null;
             var row=hit==null?null:ItemsControl.ContainerFromElement(Bases,hit) as ListViewItem;
-            string? group=root?"":row?.Content is Entry {Item:null} g?g.Group:null;
-            if(group!=null && Picked().All(b=>b.Group.Equals(group,StringComparison.OrdinalIgnoreCase)))group=null;
-            Mark(group!=null?row:null,root && group!=null);
+            DropTarget? drop=root?new(""):null;
+            if(row?.Content is Entry target && pressed!=null && target.RowKey!=pressed.RowKey)
+            {
+                double y=Bases.TranslatePoint(p,row).Y;
+                if(target.Item==null && (Multiple || target.StarHeader || y>=6 && y<row.ActualHeight-6))
+                    drop=new(target.Group,Stars:target.StarHeader);
+                else if(!Multiple)drop=new(target.Parent,target,y>=row.ActualHeight/2,target.StarredSection);
+            }
+            if(drop!=null && pressed!=null)
+            {
+                if(pressed.Item==null && (drop.Stars || TreeLayout.Inside(drop.Parent,pressed.Group)))drop=null;
+                else if(drop.Stars && Multiple)drop=null;
+                else if(drop.Anchor==null && !drop.Stars && !pressed.StarredSection &&
+                    (Multiple?Picked().All(b=>b.Group.Equals(drop.Parent,StringComparison.OrdinalIgnoreCase)):
+                    pressed.Parent.Equals(drop.Parent,StringComparison.OrdinalIgnoreCase)))drop=null;
+            }
+            Mark(drop!=null?row:null,root && drop!=null,drop?.Anchor==null?"Drop":drop.After?"After":"Before");
             if(scrolling && row!=null && Environment.TickCount64-lastScroll>220)
             {
                 int step=p.Y<42?-1:p.Y>Bases.ActualHeight-19?1:0;
@@ -70,31 +85,37 @@ public partial class Main
                     Bases.ScrollIntoView(Bases.Items[index]);
                 }
             }
-            return group;
+            return drop;
         }
 
         // Keep selection on the source instead of allowing ListView to select rows under the pointer.
         Bases.PreviewMouseDown+=(_,e)=>{
-            if(e.ChangedButton!=MouseButton.Left || e.ClickCount!=1 ||
-                AtRow(e) is not {Content:Entry {Item:{} b} entry} row)return;
+            if(e.ChangedButton!=MouseButton.Left || AtRow(e) is not {Content:Entry entry} row)return;
+            if(entry.Item==null && IsArrow(e))
+            {
+                e.Handled=true;
+                if(e.ClickCount==1)Run(()=>{Bases.Focus();ToggleGroup(entry);});
+                return;
+            }
+            if(e.ClickCount!=1 || entry.StarHeader)return;
             bool ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
-            if(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            if(entry.Item!=null && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             {
                 SelectRange(entry,ctrl);
                 row.Focus();e.Handled=true;return;
             }
-            rangeStart=b.Id;
-            if(ctrl)
+            rangeStart=entry.RowKey;
+            if(ctrl && entry.Item!=null)
             {
                 row.IsSelected=!row.IsSelected;
                 row.Focus();e.Handled=true;return;
             }
-            if(tab!=0 || !string.IsNullOrWhiteSpace(Search.Text))return;
+            if(!InTree)return;
             origin=e.GetPosition(Bases);
             if(!row.IsSelected)Bases.SelectedItem=entry;
             row.Focus();
             if(!Bases.CaptureMouse())return;
-            pressed=b.Id;
+            pressed=entry;
             cancelMove=ResetMove;
             e.Handled=true;
         };
@@ -107,19 +128,21 @@ public partial class Main
             RootDrop.Visibility=Visibility.Visible;
             var dest=Destination(point,true);
             Bases.Cursor=dest==null?Cursors.No:Cursors.SizeAll;
-            Status.Text=dest==null?"Перетащите на группу или в верхнюю полосу списка":
-                "Перенести в "+(dest==""?"корень списка":"«"+dest+"»");
+            Status.Text=dest==null?"Перетащите на группу или между строками":
+                dest.Anchor!=null?(dest.After?"После «":"Перед «")+dest.Anchor.Name+"»":
+                dest.Stars?"Добавить в избранное":"Перенести в "+(dest.Parent==""?"корень списка":"«"+dest.Parent+"»");
             e.Handled=true;
         };
         Bases.PreviewMouseUp+=(_,e)=>{
-            if(pressed is not Guid id || e.ChangedButton!=MouseButton.Left)return;
+            if(pressed is not {} source || e.ChangedButton!=MouseButton.Left)return;
             e.Handled=true;
             var point=e.GetPosition(Bases);
-            string? destination=Moved(point)?Destination(point,false):null;
+            var destination=Moved(point)?Destination(point,false):null;
             ResetMove();
-            if(destination!=null && Multiple)Run(()=>MoveMany(Picked(),destination));
-            else if(destination!=null && Selected?.Id==id)Run(()=>MoveInTree(id,destination));
-            else if(!Moved(point) && Multiple)SetSelection([id]);
+            if(destination!=null && Multiple)Run(()=>MoveMany(Picked(),destination.Parent));
+            else if(destination!=null && ReferenceEquals(Bases.SelectedItem,source))
+                Run(()=>Place(source,destination.Parent,destination.Anchor,destination.After,destination.Stars));
+            else if(!Moved(point) && Multiple && source.Item!=null)SetSelection([source.Item.Id],[source]);
         };
     }
 }

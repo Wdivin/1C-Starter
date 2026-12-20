@@ -152,7 +152,8 @@ public partial class Main
             int changes=chosen.Count(x=>x.Kind==MatchKind.Changed);
             string what=replace?$"Полностью заменить текущий список ({list.Bases.Count}) снимком ({rows.Count})?":
                 $"Добавить записей: {chosen.Length-changes}. Заменить существующих: {changes}.\nОстальные записи сохранятся. Продолжить?";
-            if(!Ask(what+"\nПеред восстановлением будет создана копия списка."))throw new OperationCanceledException();
+            if(!Ask(what+"\nПеред восстановлением будет создана копия списка.","Восстановить","Восстановление списка",replace))
+                throw new OperationCanceledException();
             result=replace?source:Snapshot.Merge(list,source,chosen.Select(x=>x.Item).ToArray(),include.IsChecked==true,(key,library)=>{
                 Tell(library==source?"Введите мастер-пароль снимка для переноса учётных записей.":"Введите мастер-пароль текущего списка для повторного шифрования.");
                 Unlock(key,library);

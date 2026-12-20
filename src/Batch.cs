@@ -4,10 +4,10 @@ public partial class Main
 {
     readonly ContextMenu multipleMenu=new();
     readonly List<Control> singleActions=[];
-    Guid? rangeStart;
+    string? rangeStart;
     bool selecting;
     bool Multiple=>Bases.SelectedItems.Count>1;
-    internal Base[] Picked()=>Bases.SelectedItems.OfType<Entry>().Select(row=>row.Item).OfType<Base>().ToArray();
+    internal Base[] Picked()=>Bases.SelectedItems.OfType<Entry>().Select(row=>row.Item).OfType<Base>().DistinctBy(x=>x.Id).ToArray();
 
     void InitBatch(MenuItem normal,ContextMenu context)
     {
@@ -17,7 +17,7 @@ public partial class Main
         {
             void Add(string title,Action action,string key="")
             {
-                var command=new MenuItem{Header=title,InputGestureText=key};
+                var command=CommandItem(title,key);
                 command.Click+=(_,_)=>Run(action);
                 parent.Items.Add(command);
             }
@@ -37,14 +37,14 @@ public partial class Main
                 SetSelection(picked.Select(x=>x.Id));
                 return;
             }
-            if(!Multiple && picked.Length==1)rangeStart=picked[0].Id;
+            if(!Multiple && picked.Length==1)rangeStart=(Bases.SelectedItem as Entry)?.RowKey;
             UpdateSelection();
         };
         void UpdateSelection()
         {
             normal.Visibility=Multiple?Visibility.Collapsed:Visibility.Visible;
             multipleTop.Visibility=Multiple?Visibility.Visible:Visibility.Collapsed;
-            Bases.ContextMenu=Multiple?multipleMenu:context;
+            Bases.ContextMenu=Multiple?multipleMenu:TreeRow is {Item:null} ?groupMenu:context;
             foreach(var control in singleActions)control.IsEnabled=!Multiple;
             ShowAddress();
         }
@@ -52,32 +52,39 @@ public partial class Main
     }
     Action? selectionUpdated;
 
-    internal void SetSelection(IEnumerable<Guid> ids)
+    internal void SetSelection(IEnumerable<Guid> ids,IEnumerable<Entry>? preferred=null)
     {
         var wanted=ids.ToHashSet();
+        var entries=Bases.Items.OfType<Entry>();
+        var selected=(preferred??[]).Concat(entries).Where(e=>e.Item!=null && wanted.Remove(e.Item.Id)).ToArray();
         selecting=true;
         try
         {
             Bases.UnselectAll();
-            foreach(var entry in Bases.Items.OfType<Entry>())
-                if(entry.Item!=null && wanted.Contains(entry.Item.Id))Bases.SelectedItems.Add(entry);
+            foreach(var entry in selected)Bases.SelectedItems.Add(entry);
         }
         finally {selecting=false;selectionUpdated?.Invoke();}
     }
 
     internal void SelectRange(Entry end,bool extend)
     {
-        int start=Bases.Items.IndexOf(Bases.Items.OfType<Entry>().FirstOrDefault(x=>x.Item?.Id==rangeStart && x.Item!=null));
+        int start=Bases.Items.IndexOf(Bases.Items.OfType<Entry>().FirstOrDefault(x=>x.RowKey==rangeStart));
         if(start<0)start=Math.Max(0,Bases.SelectedIndex);
         int stop=Bases.Items.IndexOf(end);
         var range=Bases.Items.OfType<Entry>().Skip(Math.Min(start,stop)).Take(Math.Abs(start-stop)+1)
-            .Where(x=>x.Item!=null).Select(x=>x.Item!.Id);
-        SetSelection(extend?range.Concat(Picked().Select(b=>b.Id)):range);
+            .Where(x=>x.Item!=null);
+        var chosen=(extend?range.Concat(Bases.SelectedItems.OfType<Entry>()):range).ToArray();
+        SetSelection(chosen.Select(x=>x.Item!.Id),chosen);
     }
     void CollapseSelection()
     {
         var first=Picked().FirstOrDefault();
-        if(first!=null){rangeStart=first.Id;SetSelection([first.Id]);}
+        if(first!=null)
+        {
+            var selected=Bases.SelectedItems.OfType<Entry>().First(e=>e.Item?.Id==first.Id);
+            rangeStart=selected.RowKey;
+            SetSelection([first.Id],[selected]);
+        }
         else Bases.UnselectAll();
         Bases.Focus();
     }
@@ -121,7 +128,7 @@ public partial class Main
     void MovePicked()
     {
         var picked=Picked();
-        var groups=Combo(list.Groups.Concat(list.Bases.Select(b=>b.Group)).Prepend("").Order(), "",true);
+        var groups=Combo(new TreeLayout(list).Groups.Order(),"",true);
         Dialog("Перемещение баз",Stack(Header($"Выбрано баз: {picked.Length}"),Review(picked),
             Field("Группа",groups,width:95),Label("Можно ввести новую группу. Пустое поле — корень списка.")),()=>{
             string dest=groups.Text.Replace('/','\\').Trim().Trim('\\');

@@ -17,8 +17,29 @@
     </Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsDefaulted" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="#4D92C6"/></Trigger>
+     <Trigger Property="Tag" Value="Primary">
+      <Setter TargetName="surface" Property="Background" Value="#206391"/>
+      <Setter TargetName="surface" Property="BorderBrush" Value="#195782"/>
+      <Setter Property="Foreground" Value="White"/>
+     </Trigger>
+     <Trigger Property="Tag" Value="Danger">
+      <Setter TargetName="surface" Property="Background" Value="#AC4031"/>
+      <Setter TargetName="surface" Property="BorderBrush" Value="#9C372A"/>
+      <Setter Property="Foreground" Value="White"/>
+     </Trigger>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#E5F1FA"/><Setter TargetName="surface" Property="BorderBrush" Value="#72A6CD"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="surface" Property="Background" Value="#C8E5F9"/></Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#173F5D"/></Trigger>
+     <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="Tag" Value="Primary"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+      <Setter TargetName="surface" Property="Background" Value="#15537F"/><Setter Property="Foreground" Value="White"/>
+     </MultiTrigger>
+     <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="Tag" Value="Danger"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+      <Setter TargetName="surface" Property="Background" Value="#903426"/><Setter TargetName="surface" Property="BorderBrush" Value="#903426"/>
+      <Setter Property="Foreground" Value="White"/>
+     </MultiTrigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="#216694"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="surface" Property="Opacity" Value=".48"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate>

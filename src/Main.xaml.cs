@@ -1,6 +1,10 @@
 namespace Starter;
-record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=BaseKind.Unspecified,ConfigInfo? Verified=null)
+record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=BaseKind.Unspecified,ConfigInfo? Verified=null,bool StarredSection=false)
 {
+    public bool StarHeader=>StarredSection && Item==null;
+    public string RowKey=>Item!=null?(StarredSection?"F:":"B:")+Item.Id:StarHeader?"Favorites":"G:"+Group;
+    public string Parent=>Item!=null?Group:TreeLayout.Parent(Group);
+    public Visibility ArrowVisibility=>Item==null?Visibility.Visible:Visibility.Collapsed;
     public FileDetails Stats { get; }=new(Item);
     public string? Mark=>Kind switch
     {
@@ -9,18 +13,18 @@ record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=B
         _=>null
     };
     public Brush MarkInk=>Kind==BaseKind.Production?ColorOf("#965313"):ColorOf("#236C88");
-    public string Name => Item?.Name ?? (Closed?"▸  ":"▾  ")+Group.Split('\\').Last();
+    public string Name => Item?.Name ?? (StarHeader?"Избранное":Group.Split('\\').Last());
     public string Version => Item?.Version??"";
     public string Config => Verified?.Name??Item?.Config??"";
     public string Release => Verified?.Version??Item?.Release??"";
     public string Note => Item?.Description??"";
     public string Address => Item?.Address??"";
-    public string Hint => Item==null ? Group : string.Join("\n",new[]{Name,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
+    public string Hint => Item==null ? StarHeader?"Избранные базы":Group : string.Join("\n",new[]{Name,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
         (Config+" "+Release).Trim(),Address,Note}.Where(s=>s.Length!=0));
-    public string Symbol => Item==null ? "\uE8B7" : Item.Favorite ? "\uE735" : Item.Remote ? "\uE968" : "\uE8CE";
+    public string Symbol => StarHeader?"\uE735":Item==null ? "\uE8B7" : Item.Favorite ? "\uE735" : Item.Remote ? "\uE968" : "\uE8CE";
     public Brush Tint => ColorOf(Item==null || Item.Favorite ? "#CA8A14" : Item.Remote ? "#387A77" : "#4279A8");
     public Brush Ink => ColorOf(Item?.Favorite==true ? "#B53A23" : "#202124");
-    public FontWeight Weight => Item==null ? FontWeights.SemiBold:FontWeights.Normal;
+    public FontWeight Weight => Item?.Favorite==true || StarHeader?FontWeights.Bold:Item==null ? FontWeights.SemiBold:FontWeights.Normal;
     public Thickness Indent => new(Depth*16+3,0,0,0);
 }
 
@@ -47,7 +51,7 @@ public partial class Main : Window
         Branch.SelectionChanged+=(_,_)=>Refresh();
         Reset.Click+=(_,_)=>Search.Clear();
         Exit.Click+=(_,_)=>Close();
-        Bases.MouseDoubleClick+=(_,e)=>{if (!Multiple && Keyboard.Modifiers==ModifierKeys.None && AtRow(e)!=null) Run(Open);};
+        Bases.MouseDoubleClick+=(_,e)=>{if (!Multiple && Keyboard.Modifiers==ModifierKeys.None && AtRow(e)!=null && !IsArrow(e)) Run(Open);};
         Bases.PreviewMouseRightButtonDown+=(_,e)=>{
             if(AtRow(e) is ListViewItem row && !row.IsSelected)Bases.SelectedItem=row.Content;
         };
@@ -96,9 +100,15 @@ public partial class Main : Window
         string role=Bases.SelectedItem is Entry row && row.Kind!=BaseKind.Unspecified?row.Kind.Title()+"   •   ":"";
         Status.Text=Selected is {} b ? role+(b.PasswordsToEnter==0?"":"Введите пароли: "+LegacyProfile.Roles(b.PasswordsToEnter)+"   •   ")+$"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
     }
-    void Refresh(Guid? select=null)
+    void Refresh(Guid? select=null,string? key=null,bool pin=false)
     {
+        var old=Bases.SelectedItem as Entry;
+        key??=select==null || old?.Item?.Id==select?old?.RowKey:null;
+        var scroll=pin?ListScroll():null;
+        var offset=scroll?.VerticalOffset??0;
+        var oldIndex=Bases.SelectedIndex;
         var picked=select==null && Multiple?Picked().Select(b=>b.Id).ToArray():[];
+        var pickedRows=Bases.SelectedItems.OfType<Entry>().Select(x=>x.RowKey).ToHashSet();
         select??=Selected?.Id;
         var input=list.Bases.AsEnumerable();
         if (tab==1) input=input.Where(x=>x.Favorite);
@@ -111,30 +121,45 @@ public partial class Main : Window
         var protectedKeys=Protection.ProtectedKeys(list);
         if(tab==0 && term=="")
         {
-            var groups=items.Select(x=>x.Group).ToList();
-            if(Branch.SelectedIndex==0) groups.AddRange(list.Groups);
+            var tree=new TreeLayout(list,items,Branch.SelectedIndex==0);
+            Entry Decorate(Entry row,int depth)=>row.Item is {} b?
+                row with {Depth=depth,Kind=b.Effective(protectedKeys),Verified=configs.Get(b)?.Info}:
+                row with {Depth=depth,Closed=row.StarHeader?favoritesClosed:closed.Contains(row.Group)};
+            var favorites=tree.Children("",true);
+            if(favorites.Count>0)
+            {
+                rows.Add(new(null,"",0,favoritesClosed,StarredSection:true));
+                if(!favoritesClosed)rows.AddRange(favorites.Select(f=>Decorate(f,1)));
+            }
             void Tree(string path,int depth)
             {
                 if(depth>64) return;
-                var sub=groups.Where(g=>g.StartsWith(path,StringComparison.OrdinalIgnoreCase) && g.Length>path.Length)
-                    .Select(g=>path+g[path.Length..].Split('\\')[0]).Distinct(StringComparer.OrdinalIgnoreCase).Order();
-                foreach(string g in sub)
+                foreach(var child in tree.Children(path))
                 {
-                    bool hide=closed.Contains(g);
-                    rows.Add(new(null,g,depth,hide));
-                    if(!hide) Tree(g+"\\",depth+1);
+                    var row=Decorate(child,depth);
+                    rows.Add(row);
+                    if(row.Item==null && !row.Closed)Tree(row.Group,depth+1);
                 }
-                foreach(var b in items.Where(x=>string.Equals(x.Group,path.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)).OrderBy(x=>x.Name))
-                    rows.Add(new(b,b.Group,depth,Kind:b.Effective(protectedKeys),Verified:configs.Get(b)?.Info));
             }
             Tree("",0);
         }
-        else rows.AddRange(items.Select(x=>new Entry(x,x.Group,0,Kind:x.Effective(protectedKeys),Verified:configs.Get(x)?.Info)));
+        else
+        {
+            if(tab==1)items=new TreeLayout(list,items,false).Children("",true).Select(e=>e.Item!).ToList();
+            rows.AddRange(items.Select(x=>new Entry(x,x.Group,0,Kind:x.Effective(protectedKeys),Verified:configs.Get(x)?.Info)));
+        }
         Bases.ItemsSource=rows;
-        if(picked.Length>0)SetSelection(picked);
+        if(picked.Length>0)SetSelection(picked,rows.Where(r=>pickedRows.Contains(r.RowKey)));
         if(Bases.SelectedItems.Count==0)
-            Bases.SelectedItem=rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
-        if(Bases.SelectedItem!=null) Bases.ScrollIntoView(Bases.SelectedItem);
+            Bases.SelectedItem=rows.FirstOrDefault(x=>x.RowKey.Equals(key,StringComparison.OrdinalIgnoreCase))??
+                rows.FirstOrDefault(x=>x.Item!=null && x.Item.Id==select)??rows.FirstOrDefault(x=>x.Item!=null)??rows.FirstOrDefault();
+        if(scroll!=null && Bases.SelectedIndex>=0 && oldIndex>=0)
+        {
+            Bases.UpdateLayout();
+            scroll.ScrollToVerticalOffset(Math.Max(0,offset+Bases.SelectedIndex-oldIndex));
+            Bases.UpdateLayout();
+        }
+        else if(Bases.SelectedItem!=null) Bases.ScrollIntoView(Bases.SelectedItem);
         Empty.Text=rows.Count>0?"":term!=""?"Совпадений нет":tab==1?"Нет избранных баз":tab==2?"История пуста":"Добавьте базу или выполните поиск на диске";
         Count.Text=$"Баз: {items.Count} из {list.Bases.Count}";
         for(int i=0;i<Tabs.Children.Count;i++)
@@ -189,7 +214,7 @@ public partial class Main : Window
         if(Multiple)return;
         if(Selected is {} b)
         {
-            if(Protection.Allow(list,b,"Убрать запись из списка") && Ask($"Убрать «{b.Name}» из списка? Данные базы останутся на месте."))
+            if(Protection.Allow(list,b,"Убрать запись из списка") && Ask($"Убрать «{b.Name}» из списка?\n\nДанные базы останутся на месте.","Убрать из списка","Удаление записи",true))
                 Commit(x=>x.Bases.RemoveAll(y=>y.Id==b.Id));
         }
         else if(Group!="")
@@ -197,7 +222,7 @@ public partial class Main : Window
             string g=Group;
             bool Inside(string s)=>s.Equals(g,StringComparison.OrdinalIgnoreCase)||s.StartsWith(g+"\\",StringComparison.OrdinalIgnoreCase);
             if(list.Bases.Any(x=>Inside(x.Group))) throw new InvalidOperationException("Сначала переместите базы из этой группы.");
-            if(Ask($"Убрать группу «{g}»?")) Commit(x=>x.Groups.RemoveAll(Inside));
+            if(Ask($"Убрать группу «{g}»?","Удалить группу","Удаление группы",true)) Commit(x=>x.Groups.RemoveAll(Inside));
         }
     }
     void Star()
@@ -214,13 +239,7 @@ public partial class Main : Window
     void Open()
     {
         if (Selected!=null) Start(Current.OpenDesigner);
-        else if (Group!="")
-        {
-            string g=Group;
-            if(!closed.Add(g)) closed.Remove(g);
-            Refresh();
-            Bases.SelectedItem=Bases.Items.OfType<Entry>().FirstOrDefault(x=>x.Item==null && x.Group==g);
-        }
+        else if(Bases.SelectedItem is Entry row)ToggleGroup(row);
     }
     void Start(bool designer)
     {
@@ -254,7 +273,10 @@ public partial class Main : Window
         if(m==ModifierKeys.Control && k==Key.A && Bases.IsKeyboardFocusWithin)
             SetSelection(Bases.Items.OfType<Entry>().Where(x=>x.Item!=null).Select(x=>x.Item!.Id));
         else if(m==ModifierKeys.Control && k==Key.F){Search.Focus();Search.SelectAll();}
-        else if(Multiple && m==ModifierKeys.Control && k==Key.G)MovePicked();
+        else if(m==ModifierKeys.Alt && k is Key.Up or Key.Down && TreeRow!=null && Bases.IsKeyboardFocusWithin)
+            OrderLevel(k==Key.Up?-1:1);
+        else if(m==ModifierKeys.Control && k==Key.G && (Multiple || Selected!=null))MovePicked();
+        else if(m==ModifierKeys.Control && k==Key.G && TreeRow!=null)ChooseGroupDestination();
         else if(Multiple && m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.V)VersionPicked();
         else if(Multiple && k==Key.Escape)CollapseSelection();
         else if(Multiple && (k is Key.Enter or Key.F2 || k==Key.Delete && !Search.IsKeyboardFocusWithin ||
@@ -293,9 +315,7 @@ public partial class Main : Window
         }
         static void Link(ItemsControl parent,string title,Action act,string key="")
         {
-            var item=new MenuItem{Header=title,InputGestureText=key};
-            item.Click+=(_,_)=>Run(act);
-            parent.Items.Add(item);
+            AddAction(parent,title,act,key);
         }
         var bases=Menu("Базы");
         var context=new ContextMenu();
@@ -305,7 +325,7 @@ public partial class Main : Window
             Link(p,"1С:Предприятие",()=>Start(false),"Enter");
             Link(p,"Конфигуратор",()=>Start(true),"Ctrl+Enter");
             Link(p,"Выбрать пользователя…",()=>ChooseUser(Current),"Ctrl+U");
-            var once=new MenuItem{Header="Разовый запуск"};
+            var once=CommandItem("Разовый запуск");
             Link(once,"Другой пользователь…",()=>LaunchOnce(true),"Shift+Enter");
             Link(once,"С параметрами…",()=>LaunchOnce(false),"Ctrl+Shift+Enter");
             p.Items.Add(once);
@@ -313,10 +333,15 @@ public partial class Main : Window
             Link(p,"Добавить базу…",()=>Edit(true),"Ins");
             Link(p,"Создать группу…",AddGroup);
             Link(p,"В избранное / из избранного",Star,"Ctrl+D");
+            var order=OrderMenu();
+            p.Items.Add(order);
+            Bases.SelectionChanged+=(_,_)=>order.IsEnabled=TreeRow is {Item:not null};
+            var move=AddAction(p,"Переместить в группу…",MovePicked,"Ctrl+G");
+            Bases.SelectionChanged+=(_,_)=>move.IsEnabled=Selected!=null;
             Link(p,"Открыть каталог",()=>Explorer(Current.Remote?throw new InvalidOperationException("Выбрана серверная база."):Full(Current.Folder)));
             Link(p,"Убрать из списка…",Remove,"Del");
             p.Items.Add(new Separator());
-            var cache=new MenuItem{Header="Очистить кеш"};
+            var cache=CommandItem("Очистить кеш");
             Link(cache,"Программный…",()=>QuickCache(true,false));
             Link(cache,"Пользовательский…",()=>QuickCache(false,true));
             Link(cache,"Оба…",()=>QuickCache(true,true));
@@ -325,7 +350,8 @@ public partial class Main : Window
             Link(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
             Link(p,"История и восстановление…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
             Link(p,"Создать копию базы…",()=>Guard(()=>CopyDialog(Current,null)));
-            var integrity=new MenuItem{Header="Проверить целостность…",IsEnabled=false};
+            var integrity=CommandItem("Проверить целостность…");
+            integrity.IsEnabled=false;
             Bases.SelectionChanged+=(_,_)=>integrity.IsEnabled=Selected is {Remote:false};
             integrity.Click+=(_,_)=>Guard(IntegrityDialog);
             p.Items.Add(integrity);
@@ -334,6 +360,7 @@ public partial class Main : Window
             Link(p,"Свойства информационной базы…",()=>Edit(),"Alt+Enter");
         }
         var files=Menu("Список баз");
+        InitGroupMenu();
         InitBatch(bases,context);
         Link(files,"Настроить колонки…",EditColumns);
         files.Items.Add(new Separator());
@@ -357,7 +384,8 @@ public partial class Main : Window
         Link(service,"Заблокировать пароли",()=>{vault.Dispose();Status.Text="Хранилище закрыто";});
         Link(service,"Проверить обновления…",()=>Guard(()=>Update(true)));
         Link(service,"Настройки…",Settings);
-        Link(Menus,"Справка",()=>GuideWindow.Open(this),"F1");
+        var help=Menu("Справка");
+        Link(help,"Руководство пользователя",()=>GuideWindow.Open(this),"F1");
 
         void Tool(string icon,string tip,Action action,string color="#366A94",bool single=false)
         {

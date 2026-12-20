@@ -50,7 +50,8 @@ static class UiSmoke
         var firstHelp=main.OwnedWindows.OfType<GuideWindow>().Single();
         if(firstHelp.Navigation.SelectedItem is not HelpTopic {Title:"Первые шаги"})throw new Exception("F1 from main");
         firstHelp.Close();
-        Find(main.Menus,"Справка").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        if(main.Menus.Items.OfType<MenuItem>().Any(x=>!x.HasItems))throw new Exception("Top-level menu with no submenu");
+        Find(Find(main.Menus,"Справка"),"Руководство пользователя").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         var help=main.OwnedWindows.OfType<GuideWindow>().Single();
         help.Search.Text="chdbfl";
         if(help.Navigation.SelectedItem is not HelpTopic {Title:"Проверка целостности"})throw new Exception("Wrong help topic");
@@ -121,7 +122,7 @@ static class UiSmoke
                 throw new Exception("Missing fallback for damaged history");
         });
         Modal(()=>main.CopySettings(demo,null),"Создать копию базы");
-        var entries=main.Bases.Items.Cast<Entry>().Where(x=>x.Item!=null).ToArray();
+        var entries=main.Bases.Items.Cast<Entry>().Where(x=>x.Item!=null && !x.StarredSection).ToArray();
         main.Bases.SelectedItem=entries[0];
         main.SelectRange(entries[1],false);
         if(main.Picked().Length!=2)throw new Exception("Wrong range");

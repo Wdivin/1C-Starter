@@ -173,7 +173,8 @@ public partial class Main
         string name=quick?selected!.Name+"\n":"";
         if(!Ask($"{name}{warning}Закройте сеансы 1С. Очистить кеш ({Cache.Format(bytes)})?\n"+
             string.Join("\n",breakdown)+(keep?"\nПрофили .pfl сохранятся.":"\nФайлы профилей тоже будут удалены.")+
-            "\n\n"+string.Join("\n",chosen.Take(5).Select(x=>x.Target.Path))+(chosen.Length>5?$"\nИ ещё {chosen.Length-5}…":"")))return;
+            "\n\n"+string.Join("\n",chosen.Take(5).Select(x=>x.Target.Path))+(chosen.Length>5?$"\nИ ещё {chosen.Length-5}…":""),
+            "Очистить","Очистка кеша",true))return;
         long freed=0;
         int skipped=0;
         await Work("Очистка кеша…",()=>Task.Run(()=>{

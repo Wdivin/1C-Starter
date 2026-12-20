@@ -3,6 +3,41 @@ using System.Text.Json.Serialization;
 
 namespace Starter;
 
+public sealed class ListCells:GridViewRowPresenter
+{
+    static readonly Pen separator=LinePen();
+    static Pen LinePen()
+    {
+        var pen=new Pen(ColorOf("#EDF0F3"),1);
+        pen.Freeze();
+        return pen;
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if(Columns==null)return;
+        // Match the inset of the GridView header presenter.
+        double x=2;
+        foreach(var col in Columns)
+        {
+            x+=col.ActualWidth;
+            if(x<ActualWidth)dc.DrawLine(separator,new(x-0.5,0),new(x-0.5,ActualHeight));
+        }
+    }
+
+    int lastLayout;
+    protected override Size ArrangeOverride(Size size)
+    {
+        var result=base.ArrangeOverride(size);
+        var hash=new HashCode();
+        if(Columns!=null)foreach(var column in Columns)hash.Add(column.ActualWidth);
+        int next=hash.ToHashCode();
+        if(lastLayout!=next){lastLayout=next;InvalidateVisual();}
+        return result;
+    }
+}
+
 [JsonConverter(typeof(JsonStringEnumConverter<ColumnMode>))]
 enum ColumnMode { Auto, Always, Hidden }
 
@@ -11,7 +46,7 @@ record ColumnChoice(string Key, ColumnMode Mode);
 public partial class Main
 {
     record ColumnSpec(string Key, GridViewColumn Column, int Minimum, int Weight);
-    // Ordered from the most important to the first to disappear.
+    // Default layout. The user's current order determines which automatic columns fit.
     ColumnSpec[] specs = [];
     ColumnChoice[] layout = [];
     bool arranging;
@@ -52,7 +87,7 @@ public partial class Main
         ];
         layout=ReadLayout();
         var menu=new ContextMenu();
-        var configure=new MenuItem{Header="Настроить колонки…"};
+        var configure=CommandItem("Настроить колонки…");
         configure.Click+=(_,_)=>Run(EditColumns);
         menu.Items.Add(configure);
         Table.ColumnHeaderContextMenu=menu;
@@ -82,10 +117,10 @@ public partial class Main
         available=width;
         var shown=layout.Where(c=>c.Mode!=ColumnMode.Hidden).ToList();
         int total=shown.Sum(c=>Spec(c).Minimum);
-        foreach(var spec in specs.Reverse())
+        foreach(var choice in layout.Reverse())
         {
             if(total<=width)break;
-            if(shown.RemoveAll(c=>c.Key==spec.Key && c.Mode==ColumnMode.Auto)>0)total-=spec.Minimum;
+            if(choice.Mode==ColumnMode.Auto && shown.Remove(choice))total-=Spec(choice).Minimum;
         }
 
         int weights=shown.Sum(c=>Spec(c).Weight);
@@ -154,7 +189,7 @@ public partial class Main
         Draw();
         var reset=Btn("По умолчанию",()=>{draft=Defaults().ToList();Draw();});
         Dialog("Колонки списка баз",Stack(Header("Порядок слева направо"),rows,
-            Label("В режиме «Авто» сначала скрываются дата, размер и комментарий. «Всегда» оставляет колонку на экране.")),
+            Label("Колонки «Авто» скрываются справа налево в заданном порядке. «Всегда» оставляет колонку на экране.")),
             ()=>ApplyColumns(draft.ToArray()),"Применить",475,extra:reset);
     }
 }
