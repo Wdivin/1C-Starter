@@ -181,7 +181,7 @@ static class Schedules
         catch(Exception ex)
         {
             bool logged=ex is BackupAttemptException;
-            if(IsBusy(ex) && attempts<=rule.Retries)
+            if(ex is not BackupAttemptException {RetryIfBusy:false} && IsBusy(ex) && attempts<=rule.Retries)
             {
                 var retry=now.Date.AddHours(now.Hour).AddMinutes(now.Minute+rule.Delay);
                 return Finish(JobPhase.Retry,$"База занята. Повтор {attempts} из {rule.Retries} в {retry:dd.MM HH:mm}.",retry,!logged);
@@ -192,4 +192,7 @@ static class Schedules
 }
 
 sealed class DatabaseBusyException(string message):IOException(message);
-sealed class BackupAttemptException(string message,Exception? inner):IOException(message,inner);
+sealed class BackupAttemptException(string message,Exception? inner,bool retryIfBusy=true):IOException(message,inner)
+{
+    internal bool RetryIfBusy=>retryIfBusy;
+}

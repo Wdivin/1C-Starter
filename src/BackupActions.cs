@@ -92,7 +92,14 @@ public partial class Main
 
     internal Selection? ChooseBackup(Base b)
     {
-        var history=Backup.History(b);
+        List<HistoryEntry> history;
+        string? unavailable=null;
+        try {history=Backup.History(b);}
+        catch(BackupAttemptException ex)
+        {
+            history=[];
+            unavailable=ex.Message+"\nЧерез «Из файла…» можно создать новую базу из DT или архива.";
+        }
         var grid=new GridView{AllowsColumnReorder=false};
         foreach(var (label,property,width) in new[]{
             ("Дата и время","Date",155),("Сценарий","Label",178),("Вид","Format",53),
@@ -112,15 +119,19 @@ public partial class Main
             location.SelectedIndex=0;
             location.ToolTip=location.SelectedItem;
             string ext=Path.GetExtension(location.SelectedItem as string)?.ToLowerInvariant()??"";
-            action.ItemsSource=ext switch {".dt"=>new[]{create,replace},".cf"=>new[]{cfg},".zip" or ".7z" or ".rar"=>new[]{create},_=>Array.Empty<string>()};
+            action.ItemsSource=ext switch {
+                ".dt" when unavailable==null=>new[]{create,replace},
+                ".cf" when unavailable==null=>new[]{cfg},
+                ".dt" or ".zip" or ".7z" or ".rar"=>new[]{create},_=>Array.Empty<string>()};
             action.SelectedIndex=0;
-            note.Text=row?.Error is {Length:>0}?row.Error:external!=null?"Выбран внешний файл.":history.Count==0?
-                "История пуста. Для копий из предыдущих версий нажмите «Из файла…».":"Для восстановления можно выбрать любой из каталогов этой копии.";
+            note.Text=unavailable??(row?.Error is {Length:>0}?row.Error:external!=null?"Выбран внешний файл.":history.Count==0?
+                "История пуста. Для копий из предыдущих версий нажмите «Из файла…».":"Для восстановления можно выбрать любой из каталогов этой копии.");
         }
         items.SelectionChanged+=(_,_)=>{external=null;Pick(items.SelectedItem as HistoryEntry);};
         location.SelectionChanged+=(_,_)=>location.ToolTip=location.SelectedItem;
         var browse=Btn("Из файла…",()=>{
-            var path=FileDialog("Выгрузки и архивы 1С|*.dt;*.cf;*.zip;*.7z;*.rar",Full(Backup.ActiveFolder(b)));
+            var filter=unavailable==null?"Выгрузки и архивы 1С|*.dt;*.cf;*.zip;*.7z;*.rar":"Копия базы|*.dt;*.zip;*.7z;*.rar";
+            var path=FileDialog(filter,Full(Backup.ActiveFolder(b)));
             if(path==null)return;
             items.SelectedIndex=-1;
             external=path;

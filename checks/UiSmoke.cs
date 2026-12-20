@@ -109,6 +109,17 @@ static class UiSmoke
         Modal(()=>Main.ChooseIntegrityMode(demo,new IntegrityTarget("1Cv8.1CD","chdbfl.exe","8.5"),2048),"Проверка целостности");
         Modal(()=>main.ConfigureBackup(demo),"Резервная копия");
         Modal(()=>main.ChooseBackup(demo),"История и восстановление");
+        var damaged=Paths.Clone(demo);
+        damaged.Id=Guid.NewGuid();
+        var history=Path.Combine(Paths.Data,"BackupHistory",damaged.Id+".json");
+        Paths.Atomic(history,"[null]");
+        Modal(()=>main.ChooseBackup(damaged),"История и восстановление",dialog=>{
+            var content=(DockPanel)((DockPanel)dialog.Content).Children[1];
+            var footer=content.Children.OfType<StackPanel>().Single();
+            var text=(TextBlock)footer.Children.OfType<ScrollViewer>().Single().Content;
+            if(!text.Text.Contains("Из файла") || File.ReadAllText(history)!="[null]")
+                throw new Exception("Missing fallback for damaged history");
+        });
         Modal(()=>main.CopySettings(demo,null),"Создать копию базы");
         var entries=main.Bases.Items.Cast<Entry>().Where(x=>x.Item!=null).ToArray();
         main.Bases.SelectedItem=entries[0];

@@ -16,6 +16,7 @@ static partial class Backup
         if (format is not (".dt" or ".cf" or ".zip" or ".7z" or ".rar")) throw new InvalidDataException("Нужен DT, CF, ZIP, 7z или RAR.");
         string temp = Path.Combine(Path.GetDirectoryName(path)!,Guid.NewGuid()+".partial"+format);
         string log = Path.Combine(Data,"Logs",Guid.NewGuid()+".log");
+        bool published=false;
         if (!restore) Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         try
         {
@@ -41,9 +42,10 @@ static partial class Backup
             {
                 if (new FileInfo(temp).Length==0) throw new IOException("Получена пустая копия.");
                 File.Move(temp,path);
+                published=true;
             }
         }
-        finally { if (!restore) File.Delete(temp); }
+        finally { if (!restore && !published && File.Exists(temp)) File.Delete(temp); }
     }
     static async Task RunDesigner(ProcessStartInfo info,string log,string? export=null,IProgress<BackupStep>? progress=null)
     {

@@ -48,6 +48,7 @@ static class Tests
         if (args is ["--metadata",..])throw new ArgumentException("--metadata [VERSION_8.5 VERSION_8.3]");
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
+        if(args is ["--write-failures"]){WriteFailureChecks.Run().GetAwaiter().GetResult();return;}
         if(args is ["--startup"]) {StartupChecks.Run();return;}
         if(args is ["--server-windows",..])
         {
@@ -133,6 +134,7 @@ static class Tests
         Backup.Extract(file,dest);
         Assert(File.ReadAllText(Path.Combine(dest,"1Cv8.1CD"))=="test file content","zip roundtrip");
         BackupChecks.Run(b).GetAwaiter().GetResult();
+        WriteFailureChecks.Run().GetAwaiter().GetResult();
         ExportChecks.Run().GetAwaiter().GetResult();
         var cache=Full(b.Id.ToString());
         Directory.CreateDirectory(cache);

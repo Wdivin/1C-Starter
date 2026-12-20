@@ -70,9 +70,24 @@ static partial class Backup
         Atomic(Index(b),JsonSerializer.Serialize(history,Json));
     }
     static string Index(Base b)=>Path.Combine(Data,"BackupHistory",b.Id.ToString("D")+".json");
-    public static List<HistoryEntry> History(Base b)=>File.Exists(Index(b))
-        ? JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(Index(b)),Json)??throw new InvalidDataException("Повреждена история копий.")
-        : [];
+    public static List<HistoryEntry> History(Base b)
+    {
+        try
+        {
+            var rows=JsonSerializer.Deserialize<List<HistoryEntry>>(File.ReadAllText(Index(b)),Json);
+            if(rows==null || rows.Any(row=>row==null || row.Files==null || row.Error==null ||
+                row.Files.Any(f=>f==null || string.IsNullOrWhiteSpace(f.Path) || f.Length<=0 ||
+                    f.Hash==null || !Regex.IsMatch(f.Hash,@"^[0-9a-fA-F]{64}$"))))
+                throw new InvalidDataException("Некорректные записи в истории.");
+            return rows;
+        }
+        catch(Exception ex) when(ex is FileNotFoundException or DirectoryNotFoundException){return [];}
+        catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
+        {
+            throw new BackupAttemptException("Не удалось прочитать историю копий. Проверьте файл:\n"+Index(b)+"\n"+ex.Message,
+                ex,retryIfBusy:false);
+        }
+    }
     static string SavePath(string path)
     {
         string relative=Path.GetRelativePath(Root,path);
@@ -85,23 +100,57 @@ static partial class Backup
     }
     public static string Verified(BackupFile file)
     {
+        using var verified=OpenVerified(file);
+        return verified.Name;
+    }
+    static FileStream OpenVerified(BackupFile file)
+    {
         string path=Full(file.Path);
-        if(!File.Exists(path) || new FileInfo(path).Length!=file.Length || Hash(path)!=file.Hash)
-            throw new IOException("Файл отсутствует или изменён после создания:\n"+path);
-        return path;
+        var input=File.OpenRead(path);
+        try
+        {
+            if(input.Length!=file.Length || Convert.ToHexString(SHA256.HashData(input))!=file.Hash)
+                throw new IOException("Файл изменён после создания:\n"+path);
+            return input;
+        }
+        catch {input.Dispose();throw;}
     }
     static void CopyFile(BackupFile source,string path,IProgress<BackupStep>? progress)
     {
         var temp=path+"."+Guid.NewGuid().ToString("N")+".partial";
+        bool moved=false;
         try
         {
             using(var input=File.OpenRead(Full(source.Path)))
             using(var output=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {
                 Transfer(input,output,source.Length,"Копирование в "+Path.GetDirectoryName(path),progress);
+                output.Flush(true);
+            }
             if(Hash(temp)!=source.Hash)throw new IOException("Копия не прошла проверку SHA-256.");
             File.Move(temp,path);
+            moved=true;
         }
-        finally {File.Delete(temp);}
+        finally {if(!moved && File.Exists(temp))File.Delete(temp);}
+    }
+
+    static string WriteError(Exception error)=>(error.HResult&0xffff) is 39 or 112
+        ? "Недостаточно свободного места для записи.":error.Message;
+
+    static string Locations(IEnumerable<BackupFile> files)=>string.Join("\n",files.Select(f=>Full(f.Path)));
+
+    static void WriteHistory(Base b,List<HistoryEntry> history,bool afterPruning=false)
+    {
+        try {Atomic(Index(b),JsonSerializer.Serialize(history,Json));}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {
+            var entry=history[0];
+            string paths=entry.Files.Count==0?"":"\nФайлы этой попытки:\n"+Locations(entry.Files);
+            string note=entry.Error==""?"":"\n"+entry.Error;
+            string retention=afterPruning?"Проверьте историю после очистки.":"Старые копии не удалялись.";
+            throw new BackupAttemptException($"Не удалось сохранить историю копий. {WriteError(ex)}{paths}{note}\n{retention}",
+                ex,retryIfBusy:false);
+        }
     }
 
     static void Prune(List<HistoryEntry> history,BackupPlan plan,List<string> warnings)
@@ -109,8 +158,9 @@ static partial class Backup
         if(plan.Keep==0)return;
         foreach(string dir in plan.Folders.Select(x=>Path.TrimEndingDirectorySeparator(Full(x))))
         {
-            int safe=0;
-            foreach(var entry in history.Where(x=>x.PlanId==plan.Id && x.Format==plan.Format && x.Purpose is "План" or Scheduled && x.Error==""))
+            // The caller has verified and holds one new file open in each destination.
+            int safe=1;
+            foreach(var entry in history.Skip(1).Where(x=>x.PlanId==plan.Id && x.Format==plan.Format && x.Purpose is "План" or Scheduled && x.Error==""))
             {
                 foreach(var file in entry.Files.ToArray())
                 {
@@ -144,6 +194,7 @@ static partial class Backup
         var files=new List<BackupFile>();
         var errors=new List<string>();
         Exception? exportFailure=null;
+        bool started=false,published=false;
         var platform=b.Version;
         string name=plan.FileName(b,now.LocalDateTime);
         string[] destinations=plan.Folders.Select(Full).ToArray();
@@ -164,7 +215,9 @@ static partial class Backup
                     if(!BackupPlan.IsArchive(plan.Format))
                         platform=FileVersionInfo.GetVersionInfo(Launch.Resolve(b,true)).FileVersion??b.Version;
                     progress?.Report(new("Создание "+plan.Format+" · "+b.Name));
+                    started=true;
                     await Run(b,accounts,path,false,progress);
+                    published=true;
                     progress?.Report(new("Проверка файла "+candidate));
                     files.Add(new(SavePath(path),new FileInfo(path).Length,Hash(path)));
                 }
@@ -177,29 +230,47 @@ static partial class Backup
             catch(ExportCancelledException ex)
             {
                 history.Insert(0,new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,[],ex.Message));
-                Atomic(Index(b),JsonSerializer.Serialize(history,Json));
+                WriteHistory(b,history);
                 throw;
             }
             catch(Exception ex)
             {
-                errors.Add(dir+" — "+ex.Message);
-                if(files.Count==0 && Directory.Exists(dir))exportFailure=ex;
-                // A failed export must not be retried against the live database for each mirror.
-                if(files.Count==0 && Directory.Exists(dir))break;
+                errors.Add(path+" — "+WriteError(ex));
+                // Availability of a share can change during the export. Only fall back
+                // to another target before the first export has actually begun.
+                if(files.Count==0 && started){exportFailure=ex;break;}
             }
         }
         var entry=new HistoryEntry(now,plan.Id,plan.Name,platform,plan.Format,purpose,files,string.Join("\n",errors));
         history.Insert(0,entry);
-        Atomic(Index(b),JsonSerializer.Serialize(history,Json));
+        WriteHistory(b,history);
         if(errors.Count>0)
-            throw new BackupAttemptException((files.Count==0?"Копия не создана.":"Создано частично. Файлы сохранены:\n"+string.Join("\n",files.Select(x=>x.Path)))+
-                "\n"+entry.Error+"\nСтарые копии не удалялись.",exportFailure);
+            throw new BackupAttemptException((files.Count!=0?"Создано частично. Файлы сохранены:\n"+Locations(files):
+                published?"Файл записан, но его не удалось проверить.":"Копия не создана.")+
+                "\n"+entry.Error+"\nСтарые копии не удалялись.",exportFailure,retryIfBusy:!published);
         if(purpose is "План" or Scheduled && plan.Keep>0)
         {
             progress?.Report(new("Проверка лимита хранения"));
             var warnings=new List<string>();
-            Prune(history,plan,warnings);
-            Atomic(Index(b),JsonSerializer.Serialize(history,Json));
+            var held=new List<FileStream>();
+            try
+            {
+                foreach(var file in files)
+                {
+                    try {held.Add(OpenVerified(file));}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+                    {
+                        var error="Не удалось подтвердить новую копию перед очисткой. Старые копии сохранены.\n"+
+                            Full(file.Path)+" — "+WriteError(ex);
+                        history[0]=entry with {Error=error};
+                        WriteHistory(b,history);
+                        throw new BackupAttemptException(error,ex,retryIfBusy:false);
+                    }
+                }
+                Prune(history,plan,warnings);
+                WriteHistory(b,history,afterPruning:true);
+            }
+            finally {foreach(var stream in held)stream.Dispose();}
             if(warnings.Count>0)throw new IOException("Новая копия создана: "+files[0].Path+"\n"+string.Join("\n",warnings));
         }
         return entry;
