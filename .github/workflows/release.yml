@@ -80,8 +80,9 @@ jobs:
           $tag = $env:TAG_NAME
           $zip = "Starter-$($tag.Substring(1))-win-x64.zip"
           Compress-Archive -LiteralPath 'Releases/Starter.exe','README.md','GUIDE.md','Preview.png','Tray.png' -DestinationPath $zip -CompressionLevel NoCompression
-          $flags = if ($env:CHANNEL -eq 'preview') { @('--prerelease','--latest=false') } else { @('--latest') }
-          $notes = @('--generate-notes')
+          # Keep single flags as arrays so PowerShell splats one argument, not characters.
+          [string[]]$flags = if ($env:CHANNEL -eq 'preview') { @('--prerelease','--latest=false') } else { @('--latest') }
+          [string[]]$notes = @('--generate-notes')
           if (Test-Path "notes/$tag.md") { $notes = @('--notes-file', "notes/$tag.md") }
           gh release create $tag Releases/Starter.exe Releases/release.json $zip --target $env:GITHUB_SHA --title "Стартер 1С $tag" @flags @notes
           if ($LASTEXITCODE -ne 0) { throw 'Publication failed.' }
