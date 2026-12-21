@@ -3,29 +3,55 @@ using System.ComponentModel;
 
 namespace Starter;
 
-sealed record FileSummary(string Size,string Modified)
+public sealed class RowHint:System.Windows.Data.IMultiValueConverter
 {
+    public object Convert(object[] values,Type targetType,object parameter,System.Globalization.CultureInfo culture)
+        =>string.Concat(values.OfType<string>());
+    public object[] ConvertBack(object value,Type[] targetTypes,object parameter,System.Globalization.CultureInfo culture)
+        =>throw new NotSupportedException();
+}
+
+sealed record FileSummary(string Size,string Modified,bool Missing=false,string Explanation="")
+{
+    internal static FileSummary Unavailable(string reason)=>new("Недоступно","Недоступно",false,reason);
     public static FileSummary Read(Base item)
     {
         if(item.Remote)return new("—","—");
         try
         {
-            var file=new FileInfo(Path.Combine(Full(item.Folder),"1Cv8.1CD"));
+            var path=Full(item.Folder);
+            var file=new FileInfo(Path.Combine(path,"1Cv8.1CD"));
+            file.Refresh();
+            if(!file.Exists)
+            {
+                // FileInfo.Exists also returns false for access/network errors.
+                try {_=File.GetAttributes(file.FullName);}
+                catch(Exception ex) when(ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    if(Directory.Exists(path) || Directory.Exists(Path.GetPathRoot(path)))
+                        return new("Не найдена","—",true,"Файл 1Cv8.1CD не найден. Проверьте путь в F2 → Подключение. Для обновления нажмите F5.");
+                    return Unavailable("Диск или сетевая папка недоступны. Повторите проверку по F5.");
+                }
+                file.Refresh();
+            }
             return new(Cache.Format(file.Length),file.LastWriteTime.ToString("dd.MM.yyyy HH:mm"));
         }
-        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {return new("Недоступно","Недоступно");}
+        catch(UnauthorizedAccessException){return Unavailable("Нет прав на чтение файла базы.");}
+        catch(Exception e) when(e is IOException or ArgumentException or NotSupportedException)
+        {return Unavailable("Не удалось проверить файл 1Cv8.1CD. Повторите проверку по F5.");}
     }
 }
 
-// WPF requests these properties only for realized cells of visible columns.
+// Only realized rows trigger checks, even when both metadata columns are hidden.
 sealed class FileDetails(Base? item) : INotifyPropertyChanged
 {
-    static readonly SemaphoreSlim readers=new(4);
+    static readonly SemaphoreSlim localReaders=new(4),networkReaders=new(2);
     FileSummary? value;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string Size=>Get().Size;
     public string Modified=>Get().Modified;
+    public bool Missing=>Get().Missing;
+    public string ExtraHint=>Get().Explanation is {Length:>0} text?"\n"+text:"";
     FileSummary Get()
     {
         if(value!=null)return value;
@@ -37,11 +63,18 @@ sealed class FileDetails(Base? item) : INotifyPropertyChanged
     }
     async Task Load(Base b)
     {
-        if(!await readers.WaitAsync(TimeSpan.FromSeconds(6)))value=new("Недоступно","Недоступно");
+        var readers=Full(b.Folder).StartsWith(@"\\",StringComparison.Ordinal)?networkReaders:localReaders;
+        var timeout=TimeSpan.FromSeconds(5);
+        if(!await readers.WaitAsync(timeout))value=FileSummary.Unavailable("Проверка недоступна. Нажмите F5 для повтора.");
         else
         {
-            try {value=await Task.Run(()=>FileSummary.Read(b));}
-            finally {readers.Release();}
+            // A timed-out network read still owns its slot until the OS returns.
+            var read=Task.Run(()=>{
+                try {return FileSummary.Read(b);}
+                finally {readers.Release();}
+            });
+            try {value=await read.WaitAsync(timeout);}
+            catch(TimeoutException){value=FileSummary.Unavailable("Папка не ответила за 5 секунд. Повторите проверку по F5.");}
         }
         PropertyChanged?.Invoke(this,new PropertyChangedEventArgs(null));
     }

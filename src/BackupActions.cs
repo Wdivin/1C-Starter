@@ -235,9 +235,9 @@ public partial class Main
         if(copy==null)return;
         var accounts=selected==null?Credentials(b):new Accounts();
         await WithProgress("Создание копии базы",p=>Backup.CreateCopy(b,accounts,copy,selected?.Resolve(p),p));
-        try { Commit(x=>x.Bases.Add(copy),copy.Id); }
+        try { Commit(x=>{x.Bases.Add(copy);TreeLayout.Reveal(x,copy.Group);},copy.Id); }
         catch(Exception ex){throw new IOException("Копия создана в "+Full(copy.Folder)+", но не добавлена в список.\n"+ex.Message,ex);}
-        closed.Clear();tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh(copy.Id);
+        tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh(copy.Id);
         Status.Text="Копия добавлена: "+copy.Name;
         Bases.Focus();
     }

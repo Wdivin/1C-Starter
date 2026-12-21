@@ -7,8 +7,8 @@ static class Editor
         var name=Input(b.Name);
         var kind=Protection.Selector(b.Kind);
         var groups=Combo(list.Groups.Concat(list.Bases.Select(x=>x.Group)).Prepend(""),b.Group,true);
-        var version=Combo(new[]{"8.3","8.5"}.Concat(Platform.Installed().Select(x=>x.Release.ToString())),b.Version,true);
         var bits=Combo(["Авто","x64","x86"],b.Bits);
+        var version=new VersionPicker(b.Version,bits);
         var exe=Combo(Platform.Installed().SelectMany(p=>new[]{p.Thick?p.PathTo(false):"",p.Thin?p.PathTo(true):""})
             .Prepend(""),b.Platform,true);
         exe.ToolTip="Можно выбрать клиент из общего списка или очистить поле для подбора по версии.";

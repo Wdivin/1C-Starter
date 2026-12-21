@@ -68,6 +68,9 @@ sealed class ImportReview
             foreach(var name in current.Groups.Except(draft.Groups))changes.Add(new("Убрать группу · "+Display(name)));
         }
         if(!current.TreeOrder.SequenceEqual(draft.TreeOrder))changes.Add(new("Изменится порядок строк в дереве."));
+        if(current.FavoritesCollapsed!=draft.FavoritesCollapsed ||
+            !current.CollapsedGroups.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(draft.CollapsedGroups))
+            changes.Add(new("Будет восстановлено состояние свёрнутых групп."));
         if(current.AutoSave!=draft.AutoSave)changes.Add(new(draft.AutoSave?"Включить автосохранение":"Отключить автосохранение"));
         if(current.Check!=draft.Check)changes.Add(new("Будет использовано другое хранилище паролей."));
     }

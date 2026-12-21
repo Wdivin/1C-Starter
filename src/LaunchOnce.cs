@@ -7,8 +7,8 @@ public partial class Main
         var original=Current;
         var b=Clone(original);
         var mode=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
-        var version=Combo(new[]{"8.3","8.5"}.Concat(Platform.Installed().Select(x=>x.Release.ToString())),b.Version,true);
         var bits=Combo(["Авто","x64","x86"],b.Bits);
+        var version=new VersionPicker(b.Version,bits);
         var client=Combo(["Авто","Тонкий клиент","Толстый клиент","Толстый клиент (ОП)","Толстый клиент (УП)"],b.Client);
         var useExe=Check("Использовать EXE из свойств базы",b.Platform!="");
         useExe.ToolTip=b.Platform;

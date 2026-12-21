@@ -86,12 +86,15 @@ static class TreeChecks
         var first=Add("Север · продажи",path,true);
         first.Kind=BaseKind.Production;
         var second=Add("Бухгалтерия",path);
+        second.Remote=false;second.Folder=@"Базы\Недостающая";
         second.Config="Бухгалтерия предприятия";second.Release="3.0";
         var store=Add("Розничный магазин",path+"\\Филиалы");
         store.Config="Розница";store.Release="3.0";
         var warehouse=Add("Склад",path,true);
         warehouse.Kind=BaseKind.Test;
         warehouse.Remote=false;warehouse.Folder=@"Базы\Склад";
+        Directory.CreateDirectory(Full(warehouse.Folder));
+        File.WriteAllText(Path.Combine(Full(warehouse.Folder),"1Cv8.1CD"),"preview fixture");
         warehouse.Config="Управление нашей фирмой";warehouse.Release="3.0";
         for(int i=0;i<38;i++)
         {
@@ -195,6 +198,12 @@ static class TreeChecks
         list.SelectedItem=Original(first);
         scroll.ScrollToHome();
         Layout();
+        for(int i=0;i<60 && (Original(second).Stats.Size=="…" || Original(warehouse).Stats.Size=="…");i++)
+        {
+            Thread.Sleep(20);
+            Layout();
+        }
+        Check(Original(second).Stats.Missing && !Original(warehouse).Stats.Missing,"missing and available file rows");
         Render((FrameworkElement)VisualTreeHelper.GetParent((FrameworkElement)main.Content),"tree-preview");
         var popup=list.ContextMenu!;
         popup.PlacementTarget=list;

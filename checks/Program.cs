@@ -50,6 +50,7 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--list-details"]){ListDetailsChecks.Run();return;}
         if(args is ["--profile"]){ProfileChecks.Run().GetAwaiter().GetResult();return;}
         if(args is ["--profile-example"]){ProfileChecks.Example();return;}
         if(args is ["--foreground", "8.3" or "8.5"]){ForegroundChecks.Run(args[1]);return;}

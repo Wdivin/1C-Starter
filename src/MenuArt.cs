@@ -152,7 +152,21 @@ static class MenuArt
                 Stroke(slate,"M1.5,10 V13.5 H14.5 V10",1.6);
                 Stroke(blue,"M8,1.5 V10 M4.5,6.5 L8,10 11.5,6.5",1.8);
                 break;
-            case "Установленные платформы…" or "Программный…" or "Файловая база":
+            case "Файловая база":
+                Fill("#306DAB","M1,2 H6 L8,4 H14 Q15,4 15,5 V13 H1 Z");
+                Fill("#E4F2FD","M2,5 H14 V11 H2 Z");
+                Fill("#529BCE","M0,6 H16 L14.5,14 H1.5 Z");
+                Fill(white,"M3,8 H10 V9.5 H3 Z");
+                break;
+            case "Серверная база":
+                Fill("#33766D","M7,6 H9 V10 H14 V12 H12 V11 H4 V12 H2 V10 H7 Z M1,12 H5 V15 H1 Z M6,12 H10 V15 H6 Z M11,12 H15 V15 H11 Z");
+                Fill("#19877D","M3,2.5 C3,0 13,0 13,2.5 V6 C13,8.8 3,8.8 3,6 Z");
+                Fill("#D9FFF0","M3,2.4 C3,4.9 13,4.9 13,2.4 V3.6 C13,6.1 3,6.1 3,3.6 Z");
+                break;
+            case "Группа":
+                Folder();
+                break;
+            case "Установленные платформы…" or "Программный…":
                 Screen();
                 if(command=="Установленные платформы…")
                     Fill(blue,"M4,5 H12 V6.5 H4 Z M4,7.5 H10 V9 H4 Z");
@@ -189,10 +203,10 @@ static class MenuArt
             case "Разовый запуск":
                 Fill(gold,"M8,1 H13 L9,6 H14 L5,15 7,9 H2 Z");
                 break;
-            case "Добавить базу…" or "Серверная база":
+            case "Добавить базу…":
                 Fill(teal,"M1,4 C1,0 14,0 14,4 V12 C14,16 1,16 1,12 Z");
                 Stroke(white,"M1,4 C1,8 14,8 14,4 M1,8 C1,12 14,12 14,8",1.1);
-                if(command=="Добавить базу…")Plus();
+                Plus();
                 break;
             case "Создать группу…":
                 Folder();Plus();

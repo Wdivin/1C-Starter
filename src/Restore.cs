@@ -163,6 +163,6 @@ public partial class Main
         },"Далее",650,540))return;
         vault.Dispose();
         list=result!;
-        closed.Clear();tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh();
+        tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh();
     }
 }

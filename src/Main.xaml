@@ -37,7 +37,12 @@
     <ListView.ItemContainerStyle>
      <Style TargetType="ListViewItem">
       <Setter Property="Height" Value="25"/><Setter Property="Foreground" Value="{Binding Ink}"/>
-      <Setter Property="ToolTip" Value="{Binding Hint}"/>
+      <Setter Property="ToolTip"><Setter.Value>
+       <MultiBinding Mode="OneWay">
+        <MultiBinding.Converter><local:RowHint/></MultiBinding.Converter>
+        <Binding Path="Hint"/><Binding Path="Stats.ExtraHint"/>
+       </MultiBinding>
+      </Setter.Value></Setter>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListViewItem">
        <Border Background="Transparent" BorderBrush="#EFF1F4" BorderThickness="0,0,0,1" x:Name="Line">
         <local:ListCells Content="{TemplateBinding Content}" Columns="{Binding View.Columns,RelativeSource={RelativeSource AncestorType=ListView}}" SnapsToDevicePixels="True"/>
@@ -51,6 +56,12 @@
         <Trigger Property="Tag" Value="After"><Setter TargetName="Line" Property="BorderBrush" Value="#3582B6"/><Setter TargetName="Line" Property="BorderThickness" Value="0,0,0,2"/></Trigger>
        </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers>
+       <DataTrigger Binding="{Binding Stats.Missing}" Value="True">
+        <Setter Property="Foreground" Value="#B72D26"/>
+        <Setter Property="FontStyle" Value="Italic"/>
+       </DataTrigger>
+      </Style.Triggers>
      </Style>
     </ListView.ItemContainerStyle>
     <ListView.View><GridView x:Name="Table" AllowsColumnReorder="True">
@@ -71,7 +82,22 @@
      </GridView.ColumnHeaderContainerStyle>
      <GridViewColumn x:Name="NameCol" Header="Наименование"><GridViewColumn.CellTemplate><DataTemplate>
       <DockPanel Margin="{Binding Indent}" VerticalAlignment="Center">
-       <TextBlock FontFamily="Segoe MDL2 Assets" Text="{Binding Symbol}" Foreground="{Binding Tint}" Width="18" VerticalAlignment="Center"/>
+       <Grid Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center">
+        <Image Source="{Binding Icon}"/>
+        <Border Background="#C3392E" BorderBrush="White" BorderThickness="1" CornerRadius="6" Width="12" Height="12"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2">
+         <Border.Style><Style TargetType="Border">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Style.Triggers><DataTrigger Binding="{Binding Stats.Missing}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+         </Style></Border.Style>
+         <Path Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M0,0 H2 V4.5 H0 Z M0,5.5 H2 V7.5 H0 Z"/>
+        </Border>
+       </Grid>
+       <Image Source="{Binding Star}" Width="14" Height="14" Margin="0,0,4,0" VerticalAlignment="Center">
+        <Image.Style><Style TargetType="Image">
+         <Style.Triggers><DataTrigger Binding="{Binding Star}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+        </Style></Image.Style>
+       </Image>
        <Border Tag="TreeArrow" Background="Transparent" Cursor="Hand" Width="19" Height="23"
                Visibility="{Binding ArrowVisibility}" ToolTip="Развернуть или свернуть группу">
         <Path Data="M 0,0 L 8,0 L 4,5 Z" Fill="#465967" HorizontalAlignment="Center" VerticalAlignment="Center"

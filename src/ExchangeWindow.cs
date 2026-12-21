@@ -71,7 +71,7 @@ public partial class Main
             Store.Save(draft,true);
             var previous=list;
             list=draft;
-            closed.Clear();tab=0;Search.Clear();Branch.SelectedIndex=0;
+            tab=0;Search.Clear();Branch.SelectedIndex=0;
             foreach(var change in chosen.Where(x=>x.Extra!=null))
             {
                 var b=change.Item!;

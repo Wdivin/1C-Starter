@@ -39,7 +39,7 @@ public partial class Main
         string note=skipped>0?$" Пропущено недоступных папок: {skipped}.":"";
         if(missing.Count==0){Tell("Новых баз 8.3 или 8.5 не найдено."+note);return;}
         var checks=missing.Select(x=>Check($"{x.Name}    ·    {x.Address}",!scanned)).ToArray();
-        var options=Combo(["8.3","8.5"],Branch.SelectedIndex==2?"8.5":"8.3");
+        var options=new VersionPicker(Branch.SelectedIndex==2?"8.5":"8.3");
         var group=Combo(list.Groups.Concat(list.Bases.Select(x=>x.Group)).Append(Group).Prepend(""),Group,true);
         var panel=new DockPanel();
         var all=Check($"Выбрать все ({checks.Length})"+note,!scanned);
@@ -52,8 +52,11 @@ public partial class Main
             var chosen=missing.Where((_,i)=>checks[i].IsChecked==true).ToList();
             if(chosen.Count==0) throw new InvalidOperationException("Отметьте базы для добавления.");
             if(scanned) foreach(var b in chosen){b.Version=options.Text;b.Group=group.Text.Trim('\\');}
-            Commit(x=>x.Bases.AddRange(chosen));
-        },"Добавить",680,460)){tab=0;closed.Clear();Search.Clear();Branch.SelectedIndex=0;Refresh();}
+            Commit(x=>{
+                x.Bases.AddRange(chosen);
+                foreach(var path in chosen.Select(b=>b.Group).Distinct())TreeLayout.Reveal(x,path);
+            });
+        },"Добавить",680,460)){tab=0;Search.Clear();Branch.SelectedIndex=0;Refresh();}
     }
     void SaveCopy()
     {

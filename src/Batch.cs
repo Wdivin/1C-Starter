@@ -140,8 +140,6 @@ public partial class Main
     internal void MoveMany(Base[] picked,string destination)
     {
         if(picked.All(x=>x.Group.Equals(destination,StringComparison.OrdinalIgnoreCase)))return;
-        closed.RemoveWhere(g=>g.Equals(destination,StringComparison.OrdinalIgnoreCase) ||
-            destination.StartsWith(g+"\\",StringComparison.OrdinalIgnoreCase));
         ApplyBatch(picked,(draft,item)=>{
             if(destination!="" && !draft.Groups.Contains(destination,StringComparer.OrdinalIgnoreCase))
                 draft.Groups.Add(destination);
@@ -160,7 +158,7 @@ public partial class Main
     {
         var picked=Picked();
         int explicitCount=picked.Count(b=>b.Platform!="");
-        var version=Combo(new[]{"8.3","8.5"}.Concat(Platform.Installed().Select(x=>x.Release.ToString())),picked[0].Version,true);
+        var version=new VersionPicker(picked[0].Version);
         var replace=Check($"Убрать явный путь EXE у {explicitCount} баз и назначить им версию");
         if(explicitCount==0)replace.Visibility=Visibility.Collapsed;
         Dialog("Версия платформы",Stack(Header($"Выбрано баз: {picked.Length}"),Review(picked),

@@ -124,12 +124,15 @@ public class Library
     public List<Base> Bases { get; set; } = [];
     public List<string> Groups { get; set; } = [];
     public List<string> TreeOrder { get; set; } = [];
+    public List<string> CollapsedGroups { get; set; } = [];
+    public bool FavoritesCollapsed { get; set; }
     public bool AutoSave { get; set; } = true;
     public string Salt { get; set; } = "";
     public string Check { get; set; } = "";
     internal void Validate()
     {
         if (Schema != 1 || Bases == null || Groups == null || TreeOrder==null || TreeOrder.Any(string.IsNullOrEmpty) || Salt==null || Check==null ||
+            CollapsedGroups==null || CollapsedGroups.Any(string.IsNullOrEmpty) ||
             Groups.Any(g=>g==null) || Bases.Any(b=>b==null) || Bases.Select(x=>x.Id).Distinct().Count() != Bases.Count)
             throw new InvalidDataException("Неверный формат списка или повтор идентификаторов.");
         foreach (var b in Bases) b.Validate();
@@ -170,7 +173,7 @@ static class Store
             Atomic(Snapshot(reason??(force ? "Перед восстановлением" : "Авто")), old);
         }
         Atomic(FileName, content);
-        if (Directory.Exists(Snapshots))
+        if (!historyOnly && Directory.Exists(Snapshots))
         {
             try
             {

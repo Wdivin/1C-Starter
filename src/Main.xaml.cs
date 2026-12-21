@@ -5,7 +5,7 @@ record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=B
     public string RowKey=>Item!=null?(StarredSection?"F:":"B:")+Item.Id:StarHeader?"Favorites":"G:"+Group;
     public string Parent=>Item!=null?Group:TreeLayout.Parent(Group);
     public Visibility ArrowVisibility=>Item==null?Visibility.Visible:Visibility.Collapsed;
-    public FileDetails Stats { get; }=new(Item);
+    public FileDetails Stats { get; init; }=new(Item);
     public string? Mark=>Kind switch
     {
         BaseKind.Production=>"M8,0 L15,3 V7 C15,11 12,14 8,16 C4,14 1,11 1,7 V3 Z M7,4 H9 V9 H7 Z M7,10 H9 V12 H7 Z",
@@ -19,10 +19,11 @@ record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=B
     public string Release => Verified?.Version??Item?.Release??"";
     public string Note => Item?.Description??"";
     public string Address => Item?.Address??"";
-    public string Hint => Item==null ? StarHeader?"Избранные базы":Group : string.Join("\n",new[]{Name,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
+    public string Hint => Item==null ? StarHeader?"Избранные базы":Group : string.Join("\n",new[]{Name,IconTitle,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
         (Config+" "+Release).Trim(),Address,Note}.Where(s=>s.Length!=0));
-    public string Symbol => StarHeader?"\uE735":Item==null ? "\uE8B7" : Item.Favorite ? "\uE735" : Item.Remote ? "\uE968" : "\uE8CE";
-    public Brush Tint => ColorOf(Item==null || Item.Favorite ? "#CA8A14" : Item.Remote ? "#387A77" : "#4279A8");
+    public string IconTitle=>StarHeader?"Избранное":Item==null?"Группа":Item.Remote?"Серверная база":"Файловая база";
+    public DrawingImage? Icon=>MenuArt.Source(IconTitle);
+    public DrawingImage? Star=>Item?.Favorite==true?MenuArt.Source("Избранное"):null;
     public Brush Ink => ColorOf(Item?.Favorite==true ? "#B53A23" : "#202124");
     public FontWeight Weight => Item?.Favorite==true || StarHeader?FontWeights.Bold:Item==null ? FontWeights.SemiBold:FontWeights.Normal;
     public Thickness Indent => new(Depth*16+3,0,0,0);
@@ -32,7 +33,6 @@ public partial class Main : Window
 {
     Library list;
     readonly Vault vault=new();
-    readonly HashSet<string> closed=new(StringComparer.OrdinalIgnoreCase);
     int tab;
     bool busy;
     Base? Selected => Multiple?null:(Bases.SelectedItem as Entry)?.Item;
@@ -120,14 +120,22 @@ public partial class Main : Window
         if(tab==0 && term=="")
         {
             var tree=new TreeLayout(list,items,Branch.SelectedIndex==0);
+            var favoriteStats=new Dictionary<Guid,FileDetails>();
+            var closed=list.CollapsedGroups.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool favoritesClosed=list.FavoritesCollapsed;
             Entry Decorate(Entry row,int depth)=>row.Item is {} b?
-                row with {Depth=depth,Kind=b.Effective(protectedKeys),Verified=configs.Get(b)?.Info}:
+                row with {Depth=depth,Kind=b.Effective(protectedKeys),Verified=configs.Get(b)?.Info,
+                    Stats=favoriteStats.GetValueOrDefault(b.Id)??row.Stats}:
                 row with {Depth=depth,Closed=row.StarHeader?favoritesClosed:closed.Contains(row.Group)};
             var favorites=tree.Children("",true);
             if(favorites.Count>0)
             {
                 rows.Add(new(null,"",0,favoritesClosed,StarredSection:true));
-                if(!favoritesClosed)rows.AddRange(favorites.Select(f=>Decorate(f,1)));
+                if(!favoritesClosed)foreach(var favorite in favorites)
+                {
+                    favoriteStats[favorite.Item!.Id]=favorite.Stats;
+                    rows.Add(Decorate(favorite,1));
+                }
             }
             void Tree(string path,int depth)
             {
@@ -187,13 +195,13 @@ public partial class Main : Window
                  !previous.Repository.Equals(b.Repository,StringComparison.OrdinalIgnoreCase) ||
                  !previous.Platform.Equals(b.Platform,StringComparison.OrdinalIgnoreCase)) &&
                  !Ask($"У «{b.Name}» изменилось подключение, путь к хранилищу или EXE. Оставить сохранённые профили для новых параметров?\n{b.Location()}\n{b.Repository}\n{b.Platform}\n\nПри отказе изменения не сохранятся."))return;
+            if(add || previous?.Group!=b.Group)TreeLayout.Reveal(copy,b.Group);
             Store.Save(copy);
             list=copy;
             ApplyScheduleEdits(b);
             if(previous!=null && (previous.Config!=b.Config || previous.Release!=b.Release || previous.Key!=b.Key))
                 configs.Forget(b);
             if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
-            closed.Clear();
             Refresh(b.Id);
         }
         finally { if(list.Check!=copy.Check) vault.Dispose(); }
@@ -204,8 +212,8 @@ public partial class Main : Window
         if(Dialog("Новая группа",Stack(Label("Путь группы, например Работа\\Клиенты"),t),()=>{
             var group=t.Text.Trim().Replace('/','\\').Trim('\\');
             if(group=="" || group.Contains("\\\\")) throw new InvalidDataException("Укажите название группы.");
-            Commit(x=>x.Groups.Add(group));
-        },"Добавить",420)){tab=0;closed.Clear();Refresh();}
+            Commit(x=>{x.Groups.Add(group);TreeLayout.Reveal(x,group);});
+        },"Добавить",420)){tab=0;Refresh();}
     }
     void Remove()
     {
@@ -220,7 +228,11 @@ public partial class Main : Window
             string g=Group;
             bool Inside(string s)=>s.Equals(g,StringComparison.OrdinalIgnoreCase)||s.StartsWith(g+"\\",StringComparison.OrdinalIgnoreCase);
             if(list.Bases.Any(x=>Inside(x.Group))) throw new InvalidOperationException("Сначала переместите базы из этой группы.");
-            if(Ask($"Убрать группу «{g}»?","Удалить группу","Удаление группы",true)) Commit(x=>x.Groups.RemoveAll(Inside));
+            if(Ask($"Убрать группу «{g}»?","Удалить группу","Удаление группы",true)) Commit(x=>{
+                x.Groups.RemoveAll(Inside);
+                x.CollapsedGroups.RemoveAll(Inside);
+                x.TreeOrder.RemoveAll(k=>k.StartsWith("G:") && Inside(k[2..]));
+            });
         }
     }
     void Star()

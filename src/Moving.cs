@@ -11,12 +11,12 @@ public partial class Main
         if(b.Group!="" && !data.Groups.Contains(b.Group,StringComparer.OrdinalIgnoreCase))
             data.Groups.Add(b.Group);
         b.Group=destination;
+        TreeLayout.Reveal(data,destination);
     }
 
     internal void MoveInTree(Guid id,string destination)
     {
         if(list.Bases.Single(x=>x.Id==id).Group.Equals(destination,StringComparison.OrdinalIgnoreCase))return;
-        closed.Remove(destination);
         Commit(data=>MoveBase(data,id,destination),id);
     }
 

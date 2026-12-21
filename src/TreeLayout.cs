@@ -16,6 +16,7 @@ sealed class TreeLayout
     }
     public static bool Inside(string path,string group)=>Names.Equals(path,group) ||
         path.StartsWith(group+"\\",StringComparison.OrdinalIgnoreCase);
+    public static void Reveal(Library data,string path)=>data.CollapsedGroups.RemoveAll(g=>Inside(path,g));
 
     public TreeLayout(Library data,IEnumerable<Base>? items=null,bool includeEmpty=true)
     {
@@ -66,13 +67,13 @@ sealed class TreeLayout
         data.Groups=data.Groups.Select(Map).Append(Parent(group)).Where(g=>g!="").Distinct(Names).ToList();
         foreach(var b in data.Bases)b.Group=Map(b.Group);
         data.TreeOrder=data.TreeOrder.Select(k=>k.StartsWith("G:")?"G:"+Map(k[2..]):k).Distinct(Names).ToList();
+        data.CollapsedGroups=data.CollapsedGroups.Select(Map).Distinct(Names).ToList();
         return target;
     }
 }
 
 public partial class Main
 {
-    bool favoritesClosed;
     bool InTree=>tab==0 && string.IsNullOrWhiteSpace(Search.Text);
     Entry? TreeRow=>InTree && !Multiple?Bases.SelectedItem as Entry:null;
     internal ScrollViewer? ListScroll()=>FindScroll(Bases);
@@ -93,8 +94,12 @@ public partial class Main
     {
         if(row.Item!=null)return;
         Bases.SelectedItem=row;
-        if(row.StarHeader)favoritesClosed=!favoritesClosed;
-        else if(!closed.Add(row.Group))closed.Remove(row.Group);
+        var draft=Clone(list);
+        if(row.StarHeader)draft.FavoritesCollapsed=!draft.FavoritesCollapsed;
+        else if(draft.CollapsedGroups.RemoveAll(g=>g.Equals(row.Group,StringComparison.OrdinalIgnoreCase))==0)
+            draft.CollapsedGroups.Add(row.Group);
+        Store.Save(draft,historyOnly:true);
+        list=draft;
         Refresh(key:row.RowKey,pin:true);
     }
 
@@ -145,7 +150,6 @@ public partial class Main
         if(row.StarHeader || row.RowKey==anchor?.RowKey)return;
         var draft=Clone(list);
         string key=row.RowKey;
-        string? moved=null;
         if(row.Item is {} item)
         {
             var b=draft.Bases.Single(x=>x.Id==item.Id);
@@ -156,7 +160,7 @@ public partial class Main
         else
         {
             if(stars)return;
-            moved=TreeLayout.MoveGroup(draft,row.Group,dest);
+            var moved=TreeLayout.MoveGroup(draft,row.Group,dest);
             key="G:"+moved;
         }
         var siblings=new TreeLayout(draft).Children(dest,stars);
@@ -166,16 +170,8 @@ public partial class Main
         if(at<0)return;
         siblings.Insert(at+(after && anchor!=null?1:0),source);
         TreeLayout.SaveOrder(draft,siblings);
-        if(stars)favoritesClosed=false;
-        else closed.RemoveWhere(g=>TreeLayout.Inside(dest,g));
-        if(moved!=null && moved!=row.Group)
-        {
-            foreach(var g in closed.Where(g=>TreeLayout.Inside(g,row.Group)).ToArray())
-            {
-                closed.Remove(g);
-                closed.Add(moved+g[row.Group.Length..]);
-            }
-        }
+        if(stars)draft.FavoritesCollapsed=false;
+        else TreeLayout.Reveal(draft,dest);
         StoreTree(draft,key);
     }
 }

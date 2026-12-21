@@ -22,7 +22,9 @@ static class WorkspaceChecks
         var stats=FileSummary.Read(file);
         Check(stats.Size==Cache.Format(new FileInfo(Path.Combine(file.Folder,"1Cv8.1CD")).Length)
             && stats.Modified==File.GetLastWriteTime(Path.Combine(file.Folder,"1Cv8.1CD")).ToString("dd.MM.yyyy HH:mm"),"file metadata");
-        Check(FileSummary.Read(data.Bases[1]).Size=="—" && FileSummary.Read(new Base{Folder="missing"}).Size=="Недоступно","server and missing metadata");
+        var absent=FileSummary.Read(new Base{Folder="missing"});
+        Check(FileSummary.Read(data.Bases[1]) is {Size:"—",Missing:false} && absent.Missing &&
+            absent.Explanation.Contains("1Cv8.1CD"),"server and missing metadata");
         var legacy=Full("legacy.json");
         File.WriteAllText(legacy,JsonSerializer.Serialize(data).Replace("\"Kind\":\"Unspecified\",",""));
         var old=Store.Read(legacy);
