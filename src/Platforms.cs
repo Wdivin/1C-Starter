@@ -49,7 +49,15 @@ record PlatformCatalog(List<Platform> Clients,List<PlatformSource> Sources)
 {
     static string Config=>Path.Combine(Data,"platforms.json");
     static readonly StringComparer PathsEqual=StringComparer.OrdinalIgnoreCase;
-    static PlatformCatalog? cached;
+    static Task<PlatformCatalog>? cached;
+    static readonly PathProbe directories=new(5),systemPaths=new(3);
+    internal static PlatformCatalog? LastScan {get;private set;}
+    internal static DateTime? LastScanAt {get;private set;}
+    static void Remember(PlatformCatalog result)
+    {
+        LastScan=result;
+        LastScanAt=DateTime.Now;
+    }
     static string? cachedRoot;
     static readonly object Sync=new();
     static string Normalize(string s)=>Path.TrimEndingDirectorySeparator(Full(s.Trim().Trim('"')));
@@ -60,22 +68,26 @@ record PlatformCatalog(List<Platform> Clients,List<PlatformSource> Sources)
         {
             ProfileRecovery.Write(Config,JsonSerializer.Serialize(paths,Json));
             cachedRoot=Root;
-            cached=value;
+            cached=Task.FromResult(value);
+            Remember(value);
         }
     }
-    public static PlatformCatalog Current
+    public static PlatformCatalog Current=>LoadAsync().GetAwaiter().GetResult();
+    public static Task<PlatformCatalog> LoadAsync()
     {
-        get
+        lock(Sync)
         {
-            lock(Sync)
+            if(cached==null || cached.IsFaulted || cachedRoot!=Root)
             {
-                if(cached==null || cachedRoot!=Root)
-                {
-                    cached=Scan(Manual());
-                    cachedRoot=Root;
-                }
-                return cached;
+                cachedRoot=Root;
+                var work=Task.Run(()=>Scan(Manual()));
+                cached=work;
+                _=work.ContinueWith(t=>{
+                    if(t.IsCompletedSuccessfully){lock(Sync)if(cached==t)Remember(t.Result);}
+                    else _=t.Exception;
+                },TaskScheduler.Default);
             }
+            return cached;
         }
     }
     public static void Invalidate(){lock(Sync)cached=null;}
@@ -124,64 +136,90 @@ record PlatformCatalog(List<Platform> Clients,List<PlatformSource> Sources)
 
     internal static PlatformCatalog Scan(IEnumerable<string> manual,IEnumerable<string>? standard=null,IEnumerable<string>? configs=null)
     {
-        var clients=new List<Platform>();
-        var sources=new List<PlatformSource>();
+        return Collect(manual,standard??StandardRoots(),configs??StartFiles()).GetAwaiter().GetResult();
+    }
+
+    static async Task<PlatformCatalog> Collect(IEnumerable<string> manual,IEnumerable<string> standard,IEnumerable<string> configs)
+    {
         var roots=new HashSet<string>(PathsEqual);
-        var checkedBins=new Dictionary<string,int>(PathsEqual);
+        var scans=new List<Task<PlatformCatalog>>();
+        async Task<PlatformCatalog> Inspect(string input,string origin,bool user)
+        {
+            try
+            {
+                var pool=origin=="Windows"?systemPaths:directories;
+                return await pool.Read(()=>ReadRoot(input,origin,user),5000).ConfigureAwait(false);
+            }
+            catch(TimeoutException e){return new([],[new(input,origin,user,e.Message)]);}
+        }
         void Add(string input,string origin,bool user)
         {
-            int found=0;
-            string? problem=null;
-            try
-            {
-                var path=Normalize(input);
-                if(!roots.Add(path))return;
-                foreach(var bin in Bins(path))
-                {
-                    if(checkedBins.TryGetValue(bin,out int count)){found+=count;continue;}
-                    int start=clients.Count;
-                    foreach(string file in new[]{"1cv8.exe","1cv8c.exe"})
-                    {
-                        string exe=Path.Combine(bin,file);
-                        if(!File.Exists(exe))continue;
-                        try
-                        {
-                            var info=FileVersionInfo.GetVersionInfo(exe);
-                            var version=new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart,info.FilePrivatePart);
-                            if(version.Major!=8 || version.Minor is not (3 or 5))
-                                throw new InvalidDataException("Поддерживаются версии 8.3 и 8.5.");
-                            var bits=Platform.Architecture(exe);
-                            int index=clients.FindIndex(x=>PathsEqual.Equals(x.Bin,bin) && x.Release==version && x.Bits==bits);
-                            if(index<0){index=clients.Count;clients.Add(new(version,bits,bin){Source=origin});}
-                            var current=clients[index];
-                            clients[index]=file=="1cv8.exe"?current with{Thick=true}:current with{Thin=true};
-                        }
-                        catch(Exception e) when(CanSkip(e)){problem=e.Message;}
-                    }
-                    checkedBins[bin]=clients.Count-start;
-                    found+=checkedBins[bin];
-                }
-            }
-            catch(Exception e) when(CanSkip(e)){problem=e.Message;}
-            if(found>0 || user || origin!="Windows")
-                sources.Add(new(input,origin,user,found>0?$"Найдено: {found}":problem??"Нет клиентов 8.3 или 8.5"));
+            try {if(!roots.Add(Normalize(input)))return;}
+            catch(Exception e) when(CanSkip(e)){scans.Add(Task.FromResult(new PlatformCatalog([],[new(input,origin,user,e.Message)])));return;}
+            scans.Add(Inspect(input,origin,user));
         }
         foreach(var path in manual)Add(path,"Вручную",true);
-        foreach(var config in configs??StartFiles())
+        async Task<(string File,string[] Lines,string? Error)> ReadConfig(string path)
         {
-            if(!File.Exists(config))continue;
-            try
-            {
-                foreach(string line in File.ReadLines(config))
-                {
-                    var parts=line.Split('=',2,StringSplitOptions.TrimEntries);
-                    if(parts.Length==2 && parts[0].Equals("InstalledLocation",StringComparison.OrdinalIgnoreCase) && parts[1]!="")
-                        Add(parts[1],"1CEStart.cfg",false);
-                }
-            }
-            catch(Exception e) when(CanSkip(e)){sources.Add(new(config,"1CEStart.cfg",false,e.Message));}
+            try {return (path,await directories.Read(()=>File.Exists(path)?File.ReadAllLines(path):Array.Empty<string>(),4000).ConfigureAwait(false),null);}
+            catch(Exception e) when(CanSkip(e) || e is TimeoutException){return (path,[],e.Message);}
         }
-        foreach(var root in standard??StandardRoots())Add(root,"Windows",false);
-        return new(clients.OrderByDescending(x=>x.Release).ThenBy(x=>x.Bits).ToList(),sources);
+        var inputs=await Task.WhenAll(configs.Select(ReadConfig)).ConfigureAwait(false);
+        foreach(var config in inputs)
+        {
+            if(config.Error!=null)scans.Add(Task.FromResult(new PlatformCatalog([],[new(config.File,"1CEStart.cfg",false,config.Error)])));
+            foreach(string line in config.Lines)
+            {
+                var parts=line.Split('=',2,StringSplitOptions.TrimEntries);
+                if(parts.Length==2 && parts[0].Equals("InstalledLocation",StringComparison.OrdinalIgnoreCase) && parts[1]!="")
+                    Add(parts[1],"1CEStart.cfg",false);
+            }
+        }
+        foreach(var root in standard)Add(root,"Windows",false);
+        var results=await Task.WhenAll(scans).ConfigureAwait(false);
+        return new(results.SelectMany(r=>r.Clients).DistinctBy(p=>(p.Bin.ToUpperInvariant(),p.Release,p.Bits))
+            .OrderByDescending(x=>x.Release).ThenBy(x=>x.Bits).ToList(),results.SelectMany(r=>r.Sources).ToList());
+    }
+
+    static PlatformCatalog ReadRoot(string input,string origin,bool user)
+    {
+        var clients=new List<Platform>();
+        var sources=new List<PlatformSource>();
+        var checkedBins=new Dictionary<string,int>(PathsEqual);
+        int found=0;
+        string? problem=null;
+        try
+        {
+            var path=Normalize(input);
+            foreach(var bin in Bins(path))
+            {
+                if(checkedBins.TryGetValue(bin,out int count)){found+=count;continue;}
+                int start=clients.Count;
+                foreach(string file in new[]{"1cv8.exe","1cv8c.exe"})
+                {
+                    string exe=Path.Combine(bin,file);
+                    if(!File.Exists(exe))continue;
+                    try
+                    {
+                        var info=FileVersionInfo.GetVersionInfo(exe);
+                        var version=new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart,info.FilePrivatePart);
+                        if(version.Major!=8 || version.Minor is not (3 or 5))
+                            throw new InvalidDataException("Поддерживаются версии 8.3 и 8.5.");
+                        var bits=Platform.Architecture(exe);
+                        int index=clients.FindIndex(x=>PathsEqual.Equals(x.Bin,bin) && x.Release==version && x.Bits==bits);
+                        if(index<0){index=clients.Count;clients.Add(new(version,bits,bin){Source=origin});}
+                        var current=clients[index];
+                        clients[index]=file=="1cv8.exe"?current with{Thick=true}:current with{Thin=true};
+                    }
+                    catch(Exception e) when(CanSkip(e)){problem=e.Message;}
+                }
+                checkedBins[bin]=clients.Count-start;
+                found+=checkedBins[bin];
+            }
+        }
+        catch(Exception e) when(CanSkip(e)){problem=e.Message;}
+        if(found>0 || user || origin!="Windows")
+            sources.Add(new(input,origin,user,found>0?$"Найдено: {found}":problem??"Нет клиентов 8.3 или 8.5"));
+        return new(clients,sources);
     }
 }

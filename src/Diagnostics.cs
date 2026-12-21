@@ -24,11 +24,11 @@ static class Diagnostics
         try
         {
             if(!b.Remote)
-                return await Task.Run(()=>{
+                return await PathProbe.Files.Read(()=>{
                     var path=Path.Combine(Full(b.Folder),"1Cv8.1CD");
                     using var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
                     return file.Length==0?"Файл 1Cv8.1CD пуст.":"Файл 1Cv8.1CD доступен для чтения.";
-                },token).WaitAsync(TimeSpan.FromSeconds(5),token);
+                },5000).WaitAsync(token);
             var (host,port)=Endpoint(b.Server);
             using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(4));

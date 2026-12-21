@@ -161,6 +161,7 @@ public partial class Main
         var version=new VersionPicker(picked[0].Version);
         var replace=Check($"Убрать явный путь EXE у {explicitCount} баз и назначить им версию");
         if(explicitCount==0)replace.Visibility=Visibility.Collapsed;
+        var catalog=PlatformCatalog.LoadAsync();
         Dialog("Версия платформы",Stack(Header($"Выбрано баз: {picked.Length}"),Review(picked),
             Field("Ветка или релиз",version),replace,
             Label("Разрядность сохраняется. Записи с явным EXE по умолчанию пропускаются.")),()=>{
@@ -169,7 +170,8 @@ public partial class Main
             var targets=picked.Where(b=>b.Platform=="" || clear).ToArray();
             if(targets.Length==0)throw new InvalidOperationException("Все выбранные базы используют явный EXE.");
             if(!Regex.IsMatch(requested,@"^8\.(3|5)(\.\d+){0,2}$"))throw new InvalidDataException("Укажите версию 8.3 или 8.5 либо её релиз.");
-            var installed=Platform.Installed();
+            if(!catalog.IsCompleted)throw new InvalidOperationException("Ещё идёт поиск платформ. Повторите через несколько секунд.");
+            var installed=catalog.GetAwaiter().GetResult().Clients;
             int unavailable=targets.Count(b=>{var test=Clone(b);test.Version=requested;return !Platform.Matching(test,installed).Any();});
             if(unavailable>0 && !Ask($"Нет подходящей установки на этом компьютере для {unavailable} баз. Сохранить назначение {requested}?"))
                 throw new OperationCanceledException();

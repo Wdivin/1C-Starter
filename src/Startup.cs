@@ -6,6 +6,10 @@ enum StartMode { Normal,Maximized,Tray }
 
 static class Startup
 {
+    internal static StartMode ForLaunch(bool atLogon)=>Mode switch {
+        StartMode.Tray when !atLogon=>StartMode.Normal,
+        var mode=>mode
+    };
     static string FileName=>Path.Combine(Data,"start-mode.txt");
     public static StartMode Mode
     {

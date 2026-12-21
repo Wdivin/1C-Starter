@@ -90,7 +90,12 @@ static class Schedules
     internal static string Book=>Path.Combine(DirectoryName,"jobs.json");
     internal static string EnabledFile=>Path.Combine(DirectoryName,"windows.enabled");
     internal static string Notice=>Path.Combine(DirectoryName,"notice.txt");
-    internal static void Alert(string message)=>Atomic(Notice,$"{DateTime.Now:dd.MM HH:mm} · {message}");
+    internal static void Alert(string message)
+    {
+        var previous=File.Exists(Notice)?File.ReadAllText(Notice)+"\n\n":"";
+        var text=previous+$"{DateTime.Now:dd.MM HH:mm} · {message}";
+        Atomic(Notice,text.Length>12000?"…\n"+text[^12000..]:text);
+    }
     internal static List<ScheduledJob> ParseJobs(string text)
     {
         var jobs=JsonSerializer.Deserialize<List<ScheduledJob>>(text);
@@ -131,7 +136,7 @@ static class Schedules
         ProfileRecovery.Write(Book,JsonSerializer.Serialize(jobs,Json));
     }
 
-    internal static void Apply(Base b,bool confirmTool=false)
+    internal static void Apply(Base b,bool confirmTool=false,Dictionary<Guid,ScheduledJob>? prepared=null)
     {
         var jobs=Jobs();
         bool changed=jobs.RemoveAll(j=>j.BaseId==b.Id && b.BackupPlans.All(p=>p.Id!=j.PlanId))>0;
@@ -144,7 +149,7 @@ static class Schedules
             if(plan.Schedule!=null)
             {
                 plan.Schedule.Validate();
-                var job=ScheduledJob.Create(b,plan,plan.Schedule);
+                var job=prepared?[plan.Id]??ScheduledJob.Create(b,plan,plan.Schedule);
                 if(old?.Binding==job.Binding)job=job with{Grant=old.Grant};
                 else if(confirmTool && job.Tool!=null && !job.Tool.Confirm("Разрешить запуск по расписанию для «"+b.Name+"»?"))
                     throw new OperationCanceledException("Новое расписание не применено.");
@@ -186,6 +191,7 @@ static class Schedules
         {
             var state=new JobState(slot,phase,attempts,retry,note);
             Record(job,state);
+            ScheduleHistory.Record(job,state);
             if(log)Log(b,plan,note);
             return state;
         }

@@ -68,22 +68,27 @@ sealed class PlanEditor
         schedule.Content=(Active.Schedule?.Summary??"Не задано")+"…";
         schedule.ToolTip="Дни, время, повторы и пропущенные запуски на этом компьютере";
     }
-    void ShowTool()
-    {
+    int toolRevision;
+    void ShowTool()=>Guard(async()=>{
+        int revision=++toolRevision;
         var value=format.SelectedItem as string;
         tool.Visibility=value is "7z" or "RAR"?Visibility.Visible:Visibility.Collapsed;
         if(tool.Visibility!=Visibility.Visible)return;
         try
         {
-            tool.Text=ArchivePaths.Read().Resolve(value!).Exe;
+            tool.Text="Поиск архиватора…";
+            var path=await PathProbe.Files.Read(()=>ArchivePaths.Read().Resolve(value!).Exe);
+            if(revision!=toolRevision)return;
+            tool.Text=path;
             tool.Foreground=ColorOf("#356885");
         }
-        catch(Exception e) when(e is IOException or JsonException or UnauthorizedAccessException)
+        catch(Exception e) when(e is IOException or JsonException or UnauthorizedAccessException or TimeoutException)
         {
+            if(revision!=toolRevision)return;
             tool.Text=e.Message;
             tool.Foreground=ColorOf("#9B4A22");
         }
-    }
+    });
 
     void Select(int index)
     {

@@ -58,8 +58,13 @@ public partial class Main
             if(!ConfigureBackup(b))return;
             var plan=BackupPlan.Active(b);
             var accounts=BackupPlan.IsArchive(plan.Format)?new Accounts():Credentials(b);
-            Commit(x=>x.Bases[x.Bases.FindIndex(y=>y.Id==b.Id)]=b,b.Id);
-            ApplyScheduleEdits(b);
+            editingBackup=true;
+            try
+            {
+                Commit(x=>x.Bases[x.Bases.FindIndex(y=>y.Id==b.Id)]=b,b.Id);
+                await ApplyScheduleEdits(b);
+            }
+            finally {editingBackup=false;}
             HistoryEntry? result=null;
             await WithProgress("Резервное копирование",async p=>result=await Backup.Save(b,accounts,plan,p));
             Tell($"Копия готова · {result!.Size}\n\n"+string.Join("\n",result.Files.Select(x=>Full(x.Path))));
@@ -209,7 +214,7 @@ public partial class Main
             Label(selected==null?"Закройте сеансы. Стартер выгрузит базу в DT и загрузит её в новую файловую базу. Выгрузка останется в истории.":selected.File),
             Field("Название копии",name),Field("Назначение",kind),Field("Новая папка",folder,choose),Field("Группа",groups),
             Label("Копия получит отдельную запись в списке. Пароли стартера, обработка и параметры запуска не переносятся.")),()=>{
-                var copy=Backup.NewBase(b,name.Text,folder.Text,groups.Text);
+                var copy=result!;
                 if(configs.Get(b)?.Info is {} verified)
                 {
                     copy.Config=verified.Name;
@@ -218,8 +223,10 @@ public partial class Main
                 copy.Kind=(BaseKind)kind.SelectedIndex;
                 if(list.Bases.Any(x=>x.Key.Equals(copy.Key,StringComparison.OrdinalIgnoreCase)))
                     throw new IOException("Этот каталог уже зарегистрирован.");
-                result=copy;
-            },"Создать",620))return null;
+            },"Создать",620,validateAsync:async()=>{
+                var (title,destination,group)=(name.Text,folder.Text,groups.Text);
+                result=await PathProbe.Files.Read(()=>Backup.NewBase(b,title,destination,group));
+            }))return null;
         return result;
     }
     async Task CopyDialog(Base b,Selection? selected)

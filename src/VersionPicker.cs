@@ -20,7 +20,12 @@ sealed class VersionPicker:DockPanel
     public VersionPicker(string version,ComboBox? bits=null,Func<IEnumerable<Platform>>? installed=null)
     {
         this.bits=bits;
-        this.installed=installed??Platform.Installed;
+        List<Platform> clients=[];
+        this.installed=installed??(()=>clients);
+        if(installed==null)Loaded+=(_,_)=>Guard(async()=>{
+            clients=(await PlatformCatalog.LoadAsync()).Clients;
+            if(popup.IsOpen)Draw();
+        });
         Margin=new Thickness(2);
         MinHeight=26;
         input=Input(version);

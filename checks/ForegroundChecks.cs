@@ -74,7 +74,9 @@ static class ForegroundChecks
         try
         {
             Request("Запустить 1С и вернуть стартер",()=>{
-                client=Process.GetProcessById(main.StartSession(b,info));
+                var launch=main.StartSession(b,info);
+                while(!launch.IsCompleted)Pump(20);
+                client=Process.GetProcessById(launch.GetAwaiter().GetResult());
                 Pump(150);
                 if(main.IsVisible || !main.TrayVisible || Store.Read(Store.FileName).Bases.Single().LastUsed==null)
                     throw new Exception("Automatic minimize failed");

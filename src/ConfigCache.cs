@@ -163,7 +163,7 @@ public partial class Main
 
     async Task AutoCheck()
     {
-        if(checking.Count!=0 || busy || !IsEnabled)return;
+        if(checking.Count!=0 || preparing || busy || !IsEnabled)return;
         foreach(var id in list.Bases.Where(x=>configs.Get(x)?.Due==true).Select(x=>x.Id).ToArray())
         {
             stopChecks.Token.ThrowIfCancellationRequested();

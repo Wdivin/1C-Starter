@@ -17,7 +17,7 @@ internal static class Program
         }
         try
         {
-            if(args is ["--install", var pid]) { Updates.Install(int.Parse(pid));return; }
+            if(args is ["--install", var pid, ..]) { Updates.Install(int.Parse(pid),args is [_,_,"--restart"]);return; }
             Directory.CreateDirectory(Data);
             using var single=OpenLock(args is ["--autostart"]);
             if(single==null)return;
@@ -57,12 +57,12 @@ internal static class Program
             app.MainWindow=main;
             app.ShutdownMode=ShutdownMode.OnMainWindowClose;
             app.Startup+=(_,_)=>{
-                main.OpenAtStartup(Startup.Mode);
+                main.OpenAtStartup(Startup.ForLaunch(args is ["--autostart"]));
                 Startup.Listen(main);
                 if(recovery.Count>0)Tell("Проверка настроек при запуске\n\n"+string.Join("\n\n",recovery));
             };
             app.Run();
-            Updates.OnExit();
+            Updates.OnExit(main.RestartAfterUpdate);
         }
         catch(Exception ex){Tell(ex.Message,true);}
     }

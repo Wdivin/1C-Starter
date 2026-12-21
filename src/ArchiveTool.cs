@@ -5,7 +5,8 @@ record ArchivePaths(string SevenZip="",string Rar="")
     static string Settings=>Path.Combine(Data,"archivers.json");
     public static ArchivePaths Read()=>File.Exists(Settings)
         ?JsonSerializer.Deserialize<ArchivePaths>(File.ReadAllText(Settings))??new():new();
-    public void Save()
+    public void Save(){Validate();SaveValidated();}
+    internal void Validate()
     {
         foreach(var (path,seven) in new[]{(SevenZip,true),(Rar,false)})
         {
@@ -14,8 +15,8 @@ record ArchivePaths(string SevenZip="",string Rar="")
             if(!File.Exists(Full(path)) || (seven ? file is not ("7z.exe" or "7za.exe") : file!="rar.exe"))
                 throw new InvalidDataException(seven?"Выберите 7z.exe или 7za.exe.":"Выберите консольный Rar.exe из комплекта WinRAR.");
         }
-        ProfileRecovery.Write(Settings,JsonSerializer.Serialize(this,Json));
     }
+    internal void SaveValidated()=>ProfileRecovery.Write(Settings,JsonSerializer.Serialize(this,Json));
 
     static IEnumerable<string> Folders(bool seven)
     {
@@ -64,7 +65,7 @@ sealed record ArchiveTool(string Exe)
     bool Seven=>Path.GetFileName(Exe).StartsWith("7",StringComparison.Ordinal);
     static string Format(string file)=>Path.GetExtension(file).Equals(".rar",StringComparison.OrdinalIgnoreCase)?"RAR":"7z";
 
-    async Task Run(string[] args,Func<Stream,Task>? send=null,Func<Stream,Task>? receive=null)
+    internal async Task Run(string[] args,Func<Stream,Task>? send=null,Func<Stream,Task>? receive=null,TimeSpan? idleLimit=null)
     {
         var info=new ProcessStartInfo(Exe){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(Exe)!,
@@ -73,6 +74,8 @@ sealed record ArchiveTool(string Exe)
         };
         foreach(string arg in args)info.ArgumentList.Add(arg);
         using var process=Process.Start(info)??throw new IOException("Не удалось запустить "+Exe);
+        using var finished=new CancellationTokenSource();
+        var monitor=ArchiveWatch.Watch(process,idleLimit??TimeSpan.FromMinutes(15),finished.Token);
         var errors=process.StandardError.BaseStream.CopyToAsync(Stream.Null);
         try
         {
@@ -98,11 +101,14 @@ sealed record ArchiveTool(string Exe)
         }
         finally
         {
+            finished.Cancel();
             if(!process.HasExited)
             {
                 try {process.Kill();}catch(InvalidOperationException){}
                 await process.WaitForExitAsync();
             }
+            if(await monitor)
+                throw new IOException($"{Path.GetFileName(Exe)} не отвечает. Архиватор остановлен из-за отсутствия активности. Проверьте диск и доступность папки.");
         }
     }
 

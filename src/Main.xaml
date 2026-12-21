@@ -5,7 +5,12 @@
  Style="{StaticResource {x:Type Window}}"
  Title="Стартер 1С" Width="1000" Height="640" MinWidth="750" MinHeight="420" WindowStartupLocation="CenterScreen">
  <DockPanel Margin="7,3,7,3">
-  <Menu x:Name="Menus" DockPanel.Dock="Top" Background="Transparent" Margin="0,0,0,3"/>
+  <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3">
+   <Button x:Name="UpdateReady" DockPanel.Dock="Right" Visibility="Collapsed" Margin="0,0,2,0" Padding="8,2"
+     Background="#FFF1A6" BorderBrush="#D8BB59" Foreground="#25475F" FontWeight="SemiBold"
+     ToolTip="Установить обновление и перезапустить стартер"/>
+   <Menu x:Name="Menus" Background="Transparent"/>
+  </DockPanel>
   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
    <StackPanel Orientation="Horizontal" x:Name="Tools"/>
    <ComboBox DockPanel.Dock="Right" x:Name="Branch" Width="112" SelectedIndex="0">

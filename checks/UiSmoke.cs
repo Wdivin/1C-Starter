@@ -76,7 +76,7 @@ static class UiSmoke
                 throw new Exception("Import command unavailable in Settings");
             DialogChecks.Render(window,"settings");
             if(!body.Children.OfType<CheckBox>().Any(x=>x.Content as string=="Запускать при входе в Windows") ||
-                !body.Children.OfType<DockPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Any(c=>c.Items.Contains("Свёрнуто в трей")))
+                !body.Children.OfType<DockPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Any(c=>c.Items.Contains("В трей только при входе в Windows")))
                 throw new Exception("Missing startup settings");
             PressHelp(window);
             var topic=window.OwnedWindows.OfType<GuideWindow>().Single();

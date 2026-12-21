@@ -49,7 +49,7 @@ public partial class Main
 
     internal void ExitApplication()
     {
-        if(busy || scheduledKey!=null)
+        if(busy || scheduledKey!=null || preparing)
         {
             Tell("Дождитесь завершения операции.");
             return;
@@ -154,7 +154,7 @@ public partial class Main
                 void StartFromTray(bool designer)
                 {
                     if(b.Cipher!=null && vault.Locked) ShowFromTray();
-                    StartSession(b,Launch.Build(b,Credentials(b),designer));
+                    StartBase(b,designer);
                 }
                 item.DropDownItems.Add("1С:Предприятие",TrayPicture("1С:Предприятие"),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(false))));
                 item.DropDownItems.Add("Конфигуратор",TrayPicture("Конфигуратор"),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(true))));

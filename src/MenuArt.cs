@@ -257,6 +257,12 @@ static class MenuArt
                 Box(slate,1,1,10,11);Box(ice,2.3,2.3,7.4,8.4,0);
                 Box(blue,5,5,10,10);Box(white,6.4,6.4,7.2,7.2,0);
                 break;
+            case "Диагностический отчёт…":
+                Fill(blue,"M2,1 H11 L14,4 V15 H2 Z");
+                Fill(white,"M3,2 H10 V5 H13 V14 H3 Z");
+                Stroke(slate,"M5,4 H8 M5,6 H11",1);
+                Stroke(teal,"M5,12 V10 M8,12 V8 M11,12 V9",1.7);
+                break;
             case "Карточка базы…":
                 Dot(blue,8,8,7);
                 Dot(white,8,4.6,1.1);Stroke(white,"M8,7.5 V11.5",1.8);

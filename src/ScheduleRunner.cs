@@ -14,15 +14,37 @@ public partial class Main
             throw new InvalidOperationException("Для этой базы уже выполняется резервное копирование по расписанию.");
     }
 
-    static void ApplyScheduleEdits(Base b)
+    async Task ApplyScheduleEdits(Base b)
     {
         try
         {
-            Schedules.Apply(b,confirmTool:true);
+            var edited=b.BackupPlans.Where(p=>p.ScheduleEdited && p.Schedule!=null).ToArray();
+            var prepared=new Dictionary<Guid,ScheduledJob>();
+            if(edited.Length!=0)
+                await Work("Проверка программ для расписания…",async()=>prepared=await PathProbe.Files.Read(
+                    ()=>edited.ToDictionary(p=>p.Id,p=>ScheduledJob.Create(b,p,p.Schedule!)),20000));
+            Schedules.Apply(b,confirmTool:true,prepared:prepared);
             if(Schedules.Jobs().Any(j=>j.BaseId==b.Id && b.BackupPlans.Any(p=>p.Id==j.PlanId && !j.Matches(b,p))))
                 Tell("Параметры задания изменились. Для возобновления подтвердите расписание в «Сервис → Расписание копий».");
         }
         catch(Exception e){Tell("Свойства сохранены. Проверьте расписание в меню «Сервис».\n"+e.Message,true);}
+        finally {ReviewSchedules(true);}
+    }
+
+    Library? reviewedSchedules;
+    bool editingBackup;
+    void ReviewSchedules(bool force=false)
+    {
+        if(!sessionRunning || !force && (reviewedSchedules==list || busy || editingBackup))return;
+        reviewedSchedules=list;
+        try
+        {
+            if(!File.Exists(Schedules.Book))return;
+            int added=ScheduleHistory.Reconcile(list,Schedules.Jobs());
+            if(added>0)NotifySchedule($"Приостановлено заданий: {added}. Проверьте настройки.");
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {NotifySchedule("Не удалось проверить расписания. "+ex.Message);}
     }
 
     void InitSchedules()
@@ -35,15 +57,9 @@ public partial class Main
                 if(File.Exists(Schedules.Notice))
                 {
                     var message=File.ReadAllText(Schedules.Notice);
-                    File.Delete(Schedules.Notice);
                     Tell("Резервирование по расписанию\n"+message+"\nПодробности — Сервис → Расписание копий.",true);
+                    File.Delete(Schedules.Notice);
                 }
-                var paused=Schedules.Jobs().Count(job=>{
-                    var b=list.Bases.Find(x=>x.Id==job.BaseId);
-                    var p=b?.BackupPlans.Find(x=>x.Id==job.PlanId);
-                    return b==null || p==null || !job.Matches(b,p);
-                });
-                if(paused>0)NotifySchedule($"Приостановлено заданий: {paused}. Подтвердите настройки.");
             });
             Guard(Poll);
         };
@@ -61,7 +77,7 @@ public partial class Main
 
     async Task Poll()
     {
-        if(polling || busy || !IsEnabled || !File.Exists(Schedules.Book))return;
+        if(polling || busy || preparing || !IsEnabled || !File.Exists(Schedules.Book))return;
         polling=true;
         try
         {
@@ -91,6 +107,7 @@ public partial class Main
                 }
                 finally {scheduledKey=null;}
                 if(result==null)continue;
+                if(result.Phase==JobPhase.Failed)ReviewSchedules(true);
                 if(result.Phase==JobPhase.Done)Status.Text="Копия по расписанию готова · "+b.Name;
                 else NotifySchedule(b.Name+" · "+result.Message);
             }

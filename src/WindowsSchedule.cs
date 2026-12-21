@@ -101,6 +101,13 @@ static class WindowsSchedule
         var list=Store.Read(Store.FileName);
         int exit=0;
         var pending=Schedules.Jobs();
+        try
+        {
+            int paused=ScheduleHistory.Reconcile(list,pending);
+            if(paused>0)Schedules.Alert($"Приостановлено заданий: {paused}. Проверьте настройки.");
+        }
+        catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {Schedules.Alert("Журнал расписаний недоступен.");}
         bool attempted;
         do
         {
@@ -115,7 +122,7 @@ static class WindowsSchedule
                 if(state==null)continue;
                 pending.Remove(job);
                 attempted=true;
-                if(state.Phase is JobPhase.Failed or JobPhase.Locked)
+                if(state.Phase is JobPhase.Failed or JobPhase.Locked or JobPhase.Skipped)
                 {
                     exit=1;
                     Schedules.Alert(b.Name+" · "+p.Name+"\n"+state.Message);

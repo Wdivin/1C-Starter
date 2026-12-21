@@ -47,6 +47,7 @@ public partial class Main : Window
         Title="Стартер 1С   •   "+Updates.Current.ToString(3);
         BuildMenus();
         InitTray();
+        UpdateReady.Click+=(_,_)=>Run(RestartForUpdate);
         Search.TextChanged+=(_,_)=>Refresh();
         Branch.SelectionChanged+=(_,_)=>Refresh();
         Reset.Click+=(_,_)=>Search.Clear();
@@ -80,6 +81,7 @@ public partial class Main : Window
         if(sessionRunning)return;
         sessionRunning=true;
         Refresh();
+        _=PlatformCatalog.LoadAsync();
         Guard(()=>Update(false));
         SessionStarted?.Invoke();
     }
@@ -171,6 +173,7 @@ public partial class Main : Window
         for(int i=0;i<Tabs.Children.Count;i++)
             ((Button)Tabs.Children[i]).Background=ColorOf(i==tab?"#FFEB91":"#F8F8F8");
         ShowAddress();
+        ReviewSchedules();
     }
     void Commit(Action<Library> change, Guid? select=null,bool history=false)
     {
@@ -198,7 +201,7 @@ public partial class Main : Window
             if(add || previous?.Group!=b.Group)TreeLayout.Reveal(copy,b.Group);
             Store.Save(copy);
             list=copy;
-            ApplyScheduleEdits(b);
+            Guard(()=>ApplyScheduleEdits(b));
             if(previous!=null && (previous.Config!=b.Config || previous.Release!=b.Release || previous.Key!=b.Key))
                 configs.Forget(b);
             if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
@@ -254,16 +257,51 @@ public partial class Main : Window
     void Start(bool designer)
     {
         var b=Current;
-        StartSession(b,Launch.Build(b,Credentials(b),designer));
+        StartBase(b,designer);
     }
-    internal int StartSession(Base b,ProcessStartInfo info)
+    void StartBase(Base b,bool designer)
+    {
+        var login=Credentials(b);
+        PrepareStart(b,()=>Launch.Build(b,login,designer));
+    }
+    bool preparing;
+    void PrepareStart(Base b,Func<ProcessStartInfo> build,Action? before=null)=>Guard(async()=>{
+        if(preparing || busy)throw new InvalidOperationException("Дождитесь окончания текущей операции.");
+        CheckNotScheduled(b);
+        preparing=true;
+        Status.Text="Проверка пути и платформы · "+b.Name;
+        try
+        {
+            var request=list;
+            var (info,version)=await PathProbe.Files.Read(()=>{
+                var start=build();
+                return (start,FileVersionInfo.GetVersionInfo(start.FileName).FileVersion);
+            },12000);
+            if(!sessionRunning)return;
+            if(list!=request || !IsEnabled || OwnedWindows.OfType<DialogWindow>().Any(w=>w is not GuideWindow))
+                throw new InvalidOperationException("Запуск отменён. Проверьте настройки базы и повторите попытку.");
+            CheckNotScheduled(b);
+            before?.Invoke();
+            await StartSession(b,info,version);
+        }
+        catch {if(sessionRunning)ShowAddress();throw;}
+        finally {preparing=false;}
+    });
+    internal async Task<int> StartSession(Base b,ProcessStartInfo info,string? version=null)
     {
         CheckNotScheduled(b);
-        int pid;
+        if(busy)throw new InvalidOperationException("Дождитесь завершения текущей операции.");
+        int pid=0;
+        await Work("Запуск · "+b.Name,async()=>pid=await Task.Run(()=>StartProcess(info)));
+        AfterStart(b,version??b.Version);
+        return pid;
+    }
+    static int StartProcess(ProcessStartInfo info)
+    {
         try
         {
             using var process=Process.Start(info)??throw new InvalidOperationException("Не удалось запустить "+info.FileName);
-            pid=process.Id;
+            return process.Id;
         }
         catch(System.ComponentModel.Win32Exception ex)
         {
@@ -271,15 +309,17 @@ public partial class Main : Window
             throw new InvalidOperationException("Не удалось запустить "+info.FileName+"\n"+ex.Message+
                 "\nПроверьте файл, разрядность и права запуска в «Сервис → Установленные платформы».",ex);
         }
+    }
+    void AfterStart(Base b,string version)
+    {
         Commit(x=>x.Bases.Single(y=>y.Id==b.Id).LastUsed=DateTime.Now,b.Id,true);
-        Status.Text="Запущено: "+b.Name+"   •   "+FileVersionInfo.GetVersionInfo(info.FileName).FileVersion;
+        Status.Text="Запущено: "+b.Name+"   •   "+version;
         if(minimizeAfterLaunch && IsVisible)
         {
             // Do not leave a hidden HWND minimized while the new client is starting.
             if(minimizeToTray)HideToTray();
             else WindowState=WindowState.Minimized;
         }
-        return pid;
     }
 
     void Shortcut(KeyEventArgs e)
@@ -320,7 +360,7 @@ public partial class Main : Window
         else if(m==(ModifierKeys.Control|ModifierKeys.Shift) && k==Key.F7) Guard(()=>BackupDialog(true));
         else if(k==Key.Escape) {Search.Clear();Bases.Focus();}
         else if(k==Key.Enter && (Search.IsKeyboardFocusWithin || Bases.IsKeyboardFocusWithin)) Open();
-        else if(k==Key.F5) {PlatformCatalog.Invalidate();Refresh();}
+        else if(k==Key.F5) {PlatformCatalog.Invalidate();_=PlatformCatalog.LoadAsync();Refresh();}
         else if(k==Key.Insert) Edit(true);
         else if(k==Key.Delete && !Search.IsKeyboardFocusWithin) Remove();
         else if(k==Key.F2) Edit();
@@ -407,6 +447,7 @@ public partial class Main : Window
         Link(service,"Настройки…",Settings);
         var help=Menu("Справка");
         Link(help,"Руководство пользователя",()=>GuideWindow.Open(this),"F1");
+        Link(help,"Диагностический отчёт…",ShowReport);
         Link(help,"Проверить обновления…",()=>Guard(()=>Update(true)));
 
         void Tool(string title,string tip,Action action,bool single=false)
@@ -451,9 +492,8 @@ public partial class Main : Window
             Tabs.Children.Add(Btn(caption,()=>{tab=i;Refresh();}));
         }
     }
-    static void Explorer(string dir)
-    {
-        if(!Directory.Exists(dir)) throw new DirectoryNotFoundException(dir);
+    static void Explorer(string dir)=>Guard(async()=>{
+        if(!await PathProbe.Files.Read(()=>Directory.Exists(dir)))throw new DirectoryNotFoundException(dir);
         Process.Start(new ProcessStartInfo("explorer.exe"){ArgumentList={dir}})?.Dispose();
-    }
+    });
 }

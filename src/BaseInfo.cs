@@ -169,11 +169,13 @@ public partial class Main
             update.IsEnabled=reset.IsEnabled=autoCheck.IsEnabled=!checking.Contains(id);
             reset.Visibility=state==null?Visibility.Collapsed:Visibility.Visible;
         }
-        autoCheck.Click+=(_,_)=>Run(()=>{
+        autoCheck.Click+=(_,_)=>Guard(async()=>{
+            autoCheck.IsEnabled=false;
             try
             {
                 bool enable=autoCheck.IsChecked==true;
-                var approval=enable?ToolApproval.Capture(b):null;
+                var approval=enable?await PathProbe.Files.Read(()=>ToolApproval.Capture(b),15000):null;
+                if(!card.IsVisible)return;
                 if(approval!=null && !approval.Confirm("Разрешить фоновое чтение конфигурации «"+b.Name+"»?"))return;
                 configs.SetAuto(b,enable,approval);
             }
@@ -204,7 +206,9 @@ public partial class Main
             int token=++request;
             bool designer=mode.SelectedIndex==1;
             client.Text=exe.Text=reason.Text="…";
-            var info=await Task.Run(()=>ClientInfo.Read(b,designer));
+            ClientInfo info;
+            try {info=await PathProbe.Files.Read(()=>ClientInfo.Read(b,designer),12000);}
+            catch(TimeoutException e){info=new("Недоступно","—",e.Message);}
             if(token!=request)return;
             client.Text=info.Details;exe.Text=info.Path;reason.Text=info.Reason;
         }
@@ -213,7 +217,9 @@ public partial class Main
             Guard(ResolveClient);
             if(!b.Remote)Guard(async()=>status.Text=await Diagnostics.Connection(b,cancel.Token));
             if(!b.Remote)Guard(async()=>{
-                var stats=await Task.Run(()=>FileSummary.Read(b));
+                FileSummary stats;
+                try {stats=await PathProbe.Files.Read(()=>FileSummary.Read(b),5000);}
+                catch(TimeoutException e){stats=FileSummary.Unavailable(e.Message);}
                 size!.Text=stats.Size;modified!.Text=stats.Modified;
             });
             Guard(async()=>{

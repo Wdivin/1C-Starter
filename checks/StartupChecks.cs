@@ -40,8 +40,10 @@ static class StartupChecks
         foreach(var mode in new[]{StartMode.Tray,StartMode.Normal,StartMode.Maximized})
         {
             Startup.Mode=mode;
+            Check(Startup.ForLaunch(false)==(mode==StartMode.Tray?StartMode.Normal:mode),"manual launch always visible "+mode);
+            Check(Startup.ForLaunch(true)==mode,"logon mode "+mode);
             var main=new Main(new Library());
-            main.OpenAtStartup(Startup.Mode);
+            main.OpenAtStartup(Startup.ForLaunch(true));
             main.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
             Check(main.TrayVisible && main.IsVisible==(mode!=StartMode.Tray),"tray and visibility "+mode);
             if(mode==StartMode.Tray)
@@ -110,8 +112,10 @@ static class StartupChecks
         }
         void Launch()
         {
-            window.StartSession(item,new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Checks.exe")){
+            var task=window.StartSession(item,new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Checks.exe")){
                 ArgumentList={"--launch-fixture"},UseShellExecute=false,CreateNoWindow=true});
+            while(!task.IsCompleted){Pump();Thread.Sleep(10);}
+            task.GetAwaiter().GetResult();
             Pump();
         }
         Launch();
@@ -119,7 +123,9 @@ static class StartupChecks
         Configure(false,true);
         try
         {
-            window.StartSession(item,new ProcessStartInfo(Full("missing-client.exe")){UseShellExecute=false});
+            var failed=window.StartSession(item,new ProcessStartInfo(Full("missing-client.exe")){UseShellExecute=false});
+            while(!failed.IsCompleted){Pump();Thread.Sleep(10);}
+            failed.GetAwaiter().GetResult();
             throw new Exception("Missing client accepted");
         }
         catch(InvalidOperationException e) when(e.InnerException is System.ComponentModel.Win32Exception){}

@@ -28,10 +28,11 @@ public partial class Main
             throw new InvalidOperationException("Дождитесь завершения чтения конфигурации этой базы.");
         IntegrityTarget? target=null;
         long bytes=0;
-        await Work("Проверка доступности файла…",()=>Task.Run(()=>{
-            target=IntegrityTarget.Resolve(b);
-            bytes=target.Inspect();
-        }));
+        await Work("Проверка доступности файла…",async()=>
+            (target,bytes)=await PathProbe.Files.Read(()=>{
+                var candidate=IntegrityTarget.Resolve(b);
+                return (candidate,candidate.Inspect());
+            },12000));
         if(target==null)return;
         var mode=ChooseIntegrityMode(b,target,bytes);
         if(mode==null)return;

@@ -148,12 +148,22 @@ static class UI
         panel.Children.Add(body);
         return panel;
     }
-    public static bool Dialog(string title,FrameworkElement body,Action ok,string accept="Сохранить",double width=520,double height=0,Button? extra=null,CheckBox? permission=null)
+    public static bool Dialog(string title,FrameworkElement body,Action ok,string accept="Сохранить",double width=520,double height=0,Button? extra=null,CheckBox? permission=null,Func<Task>? validateAsync=null)
     {
         var d=new DialogWindow(title,Owner){Width=width,MinWidth=Math.Min(width,Math.Max(420,width-115)),MinHeight=height>0?Math.Min(height,340):150};
         if (height>0) d.Height=height;
         else d.SizeToContent=SizeToContent.Height;
-        var apply=Btn(accept,()=>{ok(); d.DialogResult=true;});
+        var apply=Btn(accept,()=>Guard(async()=>{
+            if(validateAsync!=null)
+            {
+                if(!d.IsEnabled)return;
+                d.IsEnabled=false;
+                try {await validateAsync();}
+                finally {d.IsEnabled=true;}
+                if(!d.IsVisible)return;
+            }
+            ok();d.DialogResult=true;
+        }));
         if(permission!=null)apply.SetBinding(UIElement.IsEnabledProperty,new System.Windows.Data.Binding("IsChecked"){Source=permission});
         apply.IsDefault=true;
         apply.Tag=title is "Загрузка данных из DT" or "Загрузка конфигурации из CF" or "Защита рабочей базы"?"Danger":"Primary";

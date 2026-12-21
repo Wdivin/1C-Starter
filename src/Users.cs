@@ -150,13 +150,11 @@ public partial class Main
         var picked=SelectUser(b,profiles);
         if(picked.Manage){ManageUsers(b,accounts);return;}
         if(picked.Index<0)return;
-        var info=Accounts.StartAs(b,profiles[picked.Index],picked.Designer);
-        if(picked.Remember)
-        {
+        PrepareStart(b,()=>Accounts.StartAs(b,profiles[picked.Index],picked.Designer),()=>{
+            if(!picked.Remember)return;
             var active=Accounts.Pack(profiles,picked.Index);
             Commit(copy=>active.SaveTo(copy.Bases.Single(x=>x.Id==b.Id),vault),b.Id);
-        }
-        StartSession(b,info);
+        });
     }
 
     internal static (int Index,bool Designer,bool Remember,bool Manage) SelectUser(Base b,List<UserProfile> profiles)

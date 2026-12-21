@@ -38,6 +38,8 @@ static class Tests
     {
         if(args is ["--wait-fixture"]){Console.ReadLine();return;}
         if(args is ["--launch-fixture"])return;
+        if(args is ["--idle-archive"]){Thread.Sleep(15000);return;}
+        if(args is ["--active-archive"]){for(int i=0;i<18;i++){Console.WriteLine(i);Thread.Sleep(90);}return;}
         if(args is ["--windows-task",var exe]){ScheduleChecks.WindowsTest(exe);return;}
         if(args is ["--timed-task",var published]){ScheduleChecks.WindowsTest(published,true);return;}
         if(args is ["--schedule85"]){ScheduleChecks.TrayTest();return;}
@@ -51,6 +53,8 @@ static class Tests
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
         if(args is ["--dialogs"]){DialogChecks.Run();return;}
+        if(args is ["--diagnostics"]){DiagnosticChecks.Run();return;}
+        if(args is ["--update-restart",var older]){DiagnosticChecks.Restart(older);return;}
         if(args is ["--list-details"]){ListDetailsChecks.Run();return;}
         if(args is ["--profile"]){ProfileChecks.Run().GetAwaiter().GetResult();return;}
         if(args is ["--profile-example"]){ProfileChecks.Example();return;}

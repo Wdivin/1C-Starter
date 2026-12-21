@@ -9,8 +9,15 @@ static class Editor
         var groups=Combo(list.Groups.Concat(list.Bases.Select(x=>x.Group)).Prepend(""),b.Group,true);
         var bits=Combo(["Авто","x64","x86"],b.Bits);
         var version=new VersionPicker(b.Version,bits);
-        var exe=Combo(Platform.Installed().SelectMany(p=>new[]{p.Thick?p.PathTo(false):"",p.Thin?p.PathTo(true):""})
-            .Prepend(""),b.Platform,true);
+        var exe=Combo([""],b.Platform,true);
+        exe.Loaded+=(_,_)=>Guard(async()=>{
+            var catalog=await PlatformCatalog.LoadAsync();
+            if(!exe.IsLoaded)return;
+            var typed=exe.Text;
+            exe.ItemsSource=catalog.Clients.SelectMany(p=>new[]{p.Thick?p.PathTo(false):"",p.Thin?p.PathTo(true):""})
+                .Prepend("").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            exe.Text=typed;
+        });
         exe.ToolTip="Можно выбрать клиент из общего списка или очистить поле для подбора по версии.";
         var mode=Combo(["Авто","Тонкий клиент","Толстый клиент","Толстый клиент (ОП)","Толстый клиент (УП)"],b.Client);
         var options=Input(b.Options);

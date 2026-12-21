@@ -29,7 +29,8 @@ public partial class Main
         int skipped=0;
         List<Base> found=[];
         progress.Show();
-        try { await Work("Поиск баз…",async ()=>found=await Task.Run(()=>Import.Scan(folder,cancel.Token,out skipped))); }
+        var token=cancel.Token;
+        try { await Work("Поиск баз…",async ()=>found=await Task.Run(()=>Import.Scan(folder,token,out skipped),token).WaitAsync(token)); }
         catch (OperationCanceledException) { return; }
         finally { if(progress.IsVisible) progress.Close(); }
         Candidates(found,true,skipped);
@@ -75,16 +76,23 @@ public partial class Main
         var seven=Input(paths.SevenZip);
         var rar=Input(paths.Rar);
         var status=Label("");
-        void Explain()
-        {
+        int revision=0;
+        void Explain()=>Guard(async()=>{
+            int current=++revision;
+            status.Text="Поиск архиваторов…";
+            await Task.Delay(220);
+            if(current!=revision || !status.IsLoaded)return;
             var tools=new ArchivePaths(seven.Text.Trim(),rar.Text.Trim());
             string Name(string format,bool read=false)
             {
                 try{return tools.Resolve(format,read).Exe;}
                 catch(FileNotFoundException){return "Не найден";}
             }
-            status.Text=$"7z — {Name("7z")}\nСоздание RAR — {Name("RAR")}\nЧтение RAR — {Name("RAR",true)}";
-        }
+            string found;
+            try {found=await PathProbe.Files.Read(()=>$"7z — {Name("7z")}\nСоздание RAR — {Name("RAR")}\nЧтение RAR — {Name("RAR",true)}");}
+            catch(TimeoutException e){found=e.Message;}
+            if(current==revision && status.IsLoaded)status.Text=found;
+        });
         seven.TextChanged+=(_,_)=>Explain();
         rar.TextChanged+=(_,_)=>Explain();
         Explain();
@@ -92,7 +100,10 @@ public partial class Main
             Field("7-Zip",seven,Browse(seven,"Консольный 7-Zip|7z.exe;7za.exe"),115),
             Field("RAR",rar,Browse(rar,"Консольный RAR|Rar.exe"),115),
             Header("Обнаруженные утилиты"),status),
-            ()=>new ArchivePaths(seven.Text.Trim(),rar.Text.Trim()).Save(),width:600);
+            ()=>new ArchivePaths(seven.Text.Trim(),rar.Text.Trim()).SaveValidated(),width:600,validateAsync:()=>{
+                var values=new ArchivePaths(seven.Text.Trim(),rar.Text.Trim());
+                return PathProbe.Files.Read(()=>{values.Validate();return true;});
+            });
     }
     void Settings()
     {
@@ -106,7 +117,8 @@ public partial class Main
             logon.ToolTip=ex.Message;
         }
         bool registered=logon.IsChecked==true;
-        var start=new ComboBox{ItemsSource=new[]{"Обычное окно","Развёрнутое окно","Свёрнуто в трей"},SelectedIndex=(int)Startup.Mode};
+        var start=new ComboBox{ItemsSource=new[]{"Обычное окно","Развёрнутое окно","В трей только при входе в Windows"},SelectedIndex=(int)Startup.Mode};
+        start.ToolTip="При ручном запуске окно всегда открывается на экране.";
         var auto=Check("Автосохранение списка перед изменениями (50 последних копий)",list.AutoSave);
         var minimize=Check("При сворачивании убирать окно в трей",minimizeToTray);
         minimize.ToolTip="Крестик и Alt+F4 всегда убирают окно в трей. Для завершения работы нажмите «Выход».";
@@ -143,9 +155,32 @@ public partial class Main
                 Atomic(MinimizeAfterLaunchSetting,afterLaunch.IsChecked==true?"on":"off");
                 minimizeAfterLaunch=afterLaunch.IsChecked==true;
                 Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>folder.Text.Trim(),_=>""};
+                ShowUpdate(Updates.ReadyVersion);
                 Startup.Mode=(StartMode)start.SelectedIndex;
                 if(logon.IsEnabled && registered!=(logon.IsChecked==true))shortcut.Set(logon.IsChecked==true);
             },width:570,extra:Btn("Архиваторы…",ArchiverSettings));
+    }
+    internal bool RestartAfterUpdate {get;private set;}
+    internal void ShowUpdate(Version? version)
+    {
+        UpdateReady.Visibility=version==null?Visibility.Collapsed:Visibility.Visible;
+        if(version==null)return;
+        var label=Label("Обновить до "+version.ToString(3)+" и перезапустить");
+        label.Margin=new Thickness(6,0,0,0);
+        UpdateReady.Content=Row(MenuArt.Icon("Проверить обновления…")!,label);
+    }
+    void RestartForUpdate()
+    {
+        if(Updates.ReadyVersion is not {} version)return;
+        if(busy || scheduledKey!=null || checking.Count!=0 || preparing)
+        {Tell("Дождитесь завершения текущей операции.");return;}
+        if(!Ask($"Установить версию {version.ToString(3)} и снова открыть стартер?\n\nЗапущенные сеансы 1С останутся открыты. Если отложить перезапуск, обновление установится при выходе.",
+            "Перезапустить","Обновление стартера",owner:this))return;
+        if(Updates.ReadyVersion!=version)return;
+        if(checking.Count!=0){Tell("Дождитесь завершения проверки конфигурации.");return;}
+        RestartAfterUpdate=true;
+        try {ExitApplication();}
+        finally {if(sessionRunning)RestartAfterUpdate=false;}
     }
     async Task Update(bool manual)
     {
@@ -153,7 +188,7 @@ public partial class Main
         try
         {
             if(await Task.Run(Updates.Check))
-                Status.Text="Обновление готово. Установка при выходе.";
+                ShowUpdate(Updates.ReadyVersion);
             else if(manual) Tell("Установлена актуальная версия.");
         }
         catch(Exception ex){if(manual) Tell(ex.Message,true);else Status.Text="Обновление недоступно: "+ex.Message;}

@@ -49,8 +49,10 @@ public partial class Main
 
         bool designer=mode.SelectedIndex==1;
         var credentials=auth.SelectedIndex==0 || (designer && b.Repository!="") ? Credentials(original):new Accounts();
-        var info=BuildOnce(b,credentials,designer,auth.SelectedIndex,new Login{Name=user.Text.Trim(),Password=password.Password},admin.IsChecked==true);
-        StartSession(original,info);
+        var sessionLogin=new Login{Name=user.Text.Trim(),Password=password.Password};
+        int kind=auth.SelectedIndex;
+        bool elevated=admin.IsChecked==true;
+        PrepareStart(original,()=>BuildOnce(b,credentials,designer,kind,sessionLogin,elevated));
     }
 
     internal static ProcessStartInfo BuildOnce(Base settings,Accounts stored,bool designer,int auth,Login overrideLogin,bool admin)
