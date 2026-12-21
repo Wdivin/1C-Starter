@@ -20,9 +20,16 @@ if ($ExampleData) {
     if (!$list.Check -or !$list.Groups.Count -or !($list.Bases | Where-Object { $_.Favorite -and $_.Cipher })) {
         throw 'Use the synthetic profile from --profile-example.'
     }
-    # These properties were introduced in 0.8.0. Exercise a list without them.
-    $list.PSObject.Properties.Remove('CollapsedGroups')
-    $list.PSObject.Properties.Remove('FavoritesCollapsed')
+    if ([version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion -ge [version]'0.8.0.0') {
+        $list.CollapsedGroups = @($list.Groups[0])
+        $list.FavoritesCollapsed = $true
+        $list.TreeOrder = @($list.Bases | ForEach-Object { 'B:' + $_.Id })
+        [array]::Reverse($list.TreeOrder)
+        [IO.File]::WriteAllText((Join-Path $data.FullName 'minimize-after-launch.txt'),'on')
+    } else {
+        $list.PSObject.Properties.Remove('CollapsedGroups')
+        $list.PSObject.Properties.Remove('FavoritesCollapsed')
+    }
     [IO.File]::WriteAllText($state,($list | ConvertTo-Json -Depth 40))
     $snapshots = New-Item -ItemType Directory -Path (Join-Path $data.FullName 'Lists')
     Copy-Item -LiteralPath (Join-Path $ExampleData 'Lists\Проверка изменений.json') -Destination $snapshots.FullName
@@ -31,6 +38,7 @@ if ($Columns) { Copy-Item -LiteralPath $Columns -Destination (Join-Path $data.Fu
 $before = Get-ChildItem -LiteralPath $data.FullName -Recurse -File | Get-FileHash
 $previous = (Get-FileHash -LiteralPath $exe).Hash
 function Test-StarterWindow {
+    $version=([version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion).ToString(3)
     $proc = Start-Process -FilePath $exe -WorkingDirectory $trial -WindowStyle Hidden -PassThru
     $null = $proc.WaitForInputIdle(12000)
     $limit = if ($GitHubHash) { 700 } else { 60 }
@@ -45,6 +53,7 @@ function Test-StarterWindow {
     }
     Write-Output $proc.MainWindowTitle
     if ($proc.MainWindowHandle -eq 0) {throw 'No visible window.'}
+    if (!$proc.MainWindowTitle.EndsWith($version)) {throw 'Unexpected version in the main window.'}
     # WM_CLOSE now hides the starter. Invoke the Exit button on this test instance.
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
     $window = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
