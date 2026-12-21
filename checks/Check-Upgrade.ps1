@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$OldExe,
-    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$GitHubHash
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$GitHubHash,
+    [string]$ExampleData,
+    [string]$Columns
 )
 $ErrorActionPreference = 'Stop'
 $release = Join-Path $PSScriptRoot '..\Releases'
@@ -13,7 +15,21 @@ $source = if ($GitHubHash) { 'GitHub' } else { (Resolve-Path $release).Path }
 [IO.File]::WriteAllText((Join-Path $data.FullName 'updates.txt'),$source)
 $state = Join-Path $data.FullName 'list.json'
 [IO.File]::WriteAllText($state,'{"Schema":1,"Bases":[{"Name":"Test","Remote":true,"Server":"test","Catalog":"sample","Version":"8.5","Favorite":true}]}')
-$before = (Get-FileHash -LiteralPath $state).Hash
+if ($ExampleData) {
+    $list = Get-Content -Raw -LiteralPath (Join-Path $ExampleData 'list.json') | ConvertFrom-Json
+    if (!$list.Check -or !$list.Groups.Count -or !($list.Bases | Where-Object { $_.Favorite -and $_.Cipher })) {
+        throw 'Use the synthetic profile from --profile-example.'
+    }
+    # These properties were introduced in 0.8.0. Exercise a list without them.
+    $list.PSObject.Properties.Remove('CollapsedGroups')
+    $list.PSObject.Properties.Remove('FavoritesCollapsed')
+    [IO.File]::WriteAllText($state,($list | ConvertTo-Json -Depth 40))
+    $snapshots = New-Item -ItemType Directory -Path (Join-Path $data.FullName 'Lists')
+    Copy-Item -LiteralPath (Join-Path $ExampleData 'Lists\Проверка изменений.json') -Destination $snapshots.FullName
+}
+if ($Columns) { Copy-Item -LiteralPath $Columns -Destination (Join-Path $data.FullName 'columns.json') }
+$before = Get-ChildItem -LiteralPath $data.FullName -Recurse -File | Get-FileHash
+$previous = (Get-FileHash -LiteralPath $exe).Hash
 function Test-StarterWindow {
     $proc = Start-Process -FilePath $exe -WorkingDirectory $trial -WindowStyle Hidden -PassThru
     $null = $proc.WaitForInputIdle(12000)
@@ -44,7 +60,11 @@ for ($i=0; $i -lt 30; $i++) {
     Start-Sleep -Milliseconds 300
 }
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) {throw 'Upgrade failed.'}
+if ((Get-FileHash -LiteralPath ($exe+'.previous')).Hash -ne $previous) {throw 'Wrong rollback executable.'}
 Test-StarterWindow
-if ((Get-FileHash -LiteralPath $state).Hash -ne $before) {throw 'Test profile changed.'}
+foreach ($item in $before) {
+    if ((Get-FileHash -LiteralPath $item.Path).Hash -ne $item.Hash) {throw "Test profile changed: $($item.Path)"}
+    Write-Output "Intact: $([IO.Path]::GetRelativePath($data.FullName,$item.Path))"
+}
 Write-Output 'PASS: signed upgrade and restart with intact test profile.'
 Write-Output $exe
