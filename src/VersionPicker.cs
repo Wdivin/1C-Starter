@@ -7,7 +7,7 @@ sealed class VersionPicker:DockPanel
 {
     readonly TextBox input;
     readonly ComboBox? bits;
-    readonly ToggleButton arrow=new(){Content="▾",Width=26,Focusable=false,ToolTip="Выбрать ветку или релиз (F4)"};
+    readonly ToggleButton arrow=new(){Width=26,Focusable=false,ToolTip="Выбрать ветку или релиз (F4)"};
     readonly Popup popup=new(){Placement=PlacementMode.Bottom,StaysOpen=false};
     internal readonly TreeView Tree=new(){BorderThickness=new Thickness(0),Padding=new Thickness(4),MaxHeight=286};
     internal readonly Border Panel=new(){Background=Brushes.White,BorderBrush=ColorOf("#98ACBD"),BorderThickness=new Thickness(1)};
@@ -29,6 +29,8 @@ sealed class VersionPicker:DockPanel
         Tree.Resources[SystemColors.InactiveSelectionHighlightBrushKey]=ColorOf("#FFF5BE");
         Tree.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey]=ColorOf("#202124");
         input.Margin=new Thickness(0);
+        arrow.SetResourceReference(StyleProperty,"VersionArrow");
+        System.Windows.Automation.AutomationProperties.SetName(arrow,"Выбрать версию платформы");
         input.ToolTip="Введите версию или выберите уровень из дерева";
         SetDock(arrow,Dock.Right);
         Children.Add(arrow);

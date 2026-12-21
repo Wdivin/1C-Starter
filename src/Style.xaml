@@ -1,11 +1,220 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Starter">
  <SolidColorBrush x:Key="Blue" Color="#206391"/>
+ <SolidColorBrush x:Key="Pane" Color="#F6F8FA"/>
+ <SolidColorBrush x:Key="Divider" Color="#DCE4EB"/>
+ <SolidColorBrush x:Key="InputBorder" Color="#B9C6D1"/>
+ <BooleanToVisibilityConverter x:Key="FlagVisibility"/>
+ <Style x:Key="VersionArrow" TargetType="ToggleButton">
+  <Setter Property="Template"><Setter.Value>
+   <ControlTemplate TargetType="ToggleButton">
+    <Border x:Name="edge" Background="White" BorderBrush="{StaticResource InputBorder}" BorderThickness="0,1,1,1" CornerRadius="0,2,2,0">
+     <Path Data="M0,0 L4,4 8,0" Stroke="#39566D" StrokeThickness="1.4" StrokeLineJoin="Round"
+           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="edge" Property="Background" Value="#E1EFF9"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="edge" Property="Background" Value="#CFE5F6"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate>
+  </Setter.Value></Setter>
+ </Style>
  <Style TargetType="Window">
    <Setter Property="Icon" Value="/Starter;component/Starter.ico"/>
    <Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/>
    <Setter Property="Background" Value="#F1F1F1"/><Setter Property="Foreground" Value="#202225"/>
    <Setter Property="UseLayoutRounding" Value="True"/>
    <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
+ </Style>
+ <Style x:Key="CaptionButton" TargetType="Button">
+  <Setter Property="Width" Value="35"/>
+  <Setter Property="Height" Value="28"/>
+  <Setter Property="Margin" Value="1,0"/>
+  <Setter Property="Focusable" Value="False"/>
+  <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+  <Setter Property="FontSize" Value="12"/>
+  <Setter Property="Foreground" Value="#435C70"/>
+  <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+  <Setter Property="Template"><Setter.Value>
+   <ControlTemplate TargetType="Button">
+    <Border x:Name="box" Background="Transparent" CornerRadius="3">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Background" Value="#E1EFF9"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Background" Value="#C7E0F1"/></Trigger>
+     <MultiTrigger>
+      <MultiTrigger.Conditions><Condition Property="Tag" Value="Close"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions>
+      <Setter TargetName="box" Property="Background" Value="#BD4238"/><Setter Property="Foreground" Value="White"/>
+     </MultiTrigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate>
+  </Setter.Value></Setter>
+ </Style>
+ <Style x:Key="StarterDialog" TargetType="{x:Type local:DialogWindow}" BasedOn="{StaticResource {x:Type Window}}">
+  <Style.Resources>
+   <Style TargetType="ListView">
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+    <Setter Property="Foreground" Value="#203142"/>
+    <Setter Property="Margin" Value="0,3"/>
+   </Style>
+   <Style TargetType="ListViewItem">
+    <Setter Property="Height" Value="25"/>
+    <Setter Property="Foreground" Value="#203142"/>
+    <Setter Property="Template"><Setter.Value>
+     <ControlTemplate TargetType="ListViewItem">
+      <Border x:Name="line" BorderBrush="#EFF1F4" BorderThickness="0,0,0,1" Background="Transparent">
+       <GridViewRowPresenter VerticalAlignment="Center" Content="{TemplateBinding Content}"
+          Columns="{Binding View.Columns,RelativeSource={RelativeSource AncestorType=ListView}}"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="line" Property="Background" Value="#EAF3FA"/></Trigger>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="line" Property="Background" Value="#FFEF93"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value></Setter>
+   </Style>
+   <Style TargetType="CheckBox">
+    <Setter Property="Margin" Value="4,5"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Template"><Setter.Value>
+     <ControlTemplate TargetType="CheckBox">
+      <DockPanel Background="Transparent">
+       <Border x:Name="box" Background="White" Width="14" Height="14" VerticalAlignment="Center"
+               BorderThickness="1" BorderBrush="#899CAC" CornerRadius="2" Margin="0,0,6,0">
+        <Path x:Name="mark" Visibility="Hidden" Stroke="White" StrokeThickness="1.7" StrokeLineJoin="Round"
+              VerticalAlignment="Center" HorizontalAlignment="Center" Data="M0,3 L3,6 9,0"/>
+       </Border>
+       <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+      </DockPanel>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="box" Property="Background" Value="{StaticResource Blue}"/>
+        <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource Blue}"/>
+        <Setter TargetName="mark" Property="Visibility" Value="Visible"/>
+       </Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#168ED1"/></Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#168ED1"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".52"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value></Setter>
+   </Style>
+   <Style TargetType="ComboBox">
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Margin" Value="2"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+    <Setter Property="Template"><Setter.Value>
+     <ControlTemplate TargetType="ComboBox">
+      <Grid>
+       <Border x:Name="outline" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="2"/>
+       <ToggleButton x:Name="arrow" Focusable="False" ClickMode="Press" Background="Transparent"
+                     IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+        <ToggleButton.Template>
+         <ControlTemplate TargetType="ToggleButton">
+          <Grid Background="Transparent">
+           <Path Data="M0,0 L4,4 8,0" Stroke="#39566D" StrokeThickness="1.4" StrokeLineJoin="Round"
+                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,9,0"/>
+          </Grid>
+         </ControlTemplate>
+        </ToggleButton.Template>
+       </ToggleButton>
+       <ContentPresenter x:Name="current" Content="{TemplateBinding SelectionBoxItem}"
+                         ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" VerticalAlignment="Center"
+                         Margin="7,2,25,2" IsHitTestVisible="False" ClipToBounds="True"/>
+       <TextBox x:Name="PART_EditableTextBox" IsReadOnly="{TemplateBinding IsReadOnly}" Visibility="Collapsed"
+                Background="Transparent" Margin="1,1,25,1" BorderThickness="0" Padding="4,0" VerticalContentAlignment="Center"/>
+       <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+        <Border Background="White" BorderThickness="1" BorderBrush="#91A8BA"
+                MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}"
+                MaxHeight="{TemplateBinding MaxDropDownHeight}">
+         <ScrollViewer CanContentScroll="True" VerticalScrollBarVisibility="Auto">
+          <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+         </ScrollViewer>
+        </Border>
+       </Popup>
+      </Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsEditable" Value="True">
+        <Setter TargetName="current" Property="Visibility" Value="Collapsed"/>
+        <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+        <Setter Property="IsTabStop" Value="False"/>
+       </Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="outline" Property="BorderBrush" Value="#6499BE"/></Trigger>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="outline" Property="BorderBrush" Value="#2577AF"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value></Setter>
+   </Style>
+   <Style TargetType="ComboBoxItem">
+    <Setter Property="Padding" Value="6,4"/>
+    <Setter Property="Template"><Setter.Value>
+     <ControlTemplate TargetType="ComboBoxItem">
+      <Border x:Name="option" Padding="{TemplateBinding Padding}" Background="Transparent">
+       <ContentPresenter/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="option" Property="Background" Value="#FFEF93"/></Trigger>
+       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="option" Property="Background" Value="#E1EFF9"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value></Setter>
+   </Style>
+  </Style.Resources>
+  <Setter Property="Background" Value="{StaticResource Pane}"/>
+  <Setter Property="Foreground" Value="#203142"/>
+  <Setter Property="BorderBrush" Value="#AEC1D1"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="SnapsToDevicePixels" Value="True"/>
+  <Setter Property="Template"><Setter.Value>
+   <ControlTemplate TargetType="{x:Type local:DialogWindow}">
+    <Border x:Name="Frame" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+            Background="{TemplateBinding Background}">
+     <DockPanel>
+      <Border DockPanel.Dock="Top" Background="White" BorderBrush="{StaticResource Divider}" BorderThickness="0,0,0,1" Height="42">
+       <DockPanel Margin="14,0,6,0">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+         <Button x:Name="HelpButton" Content="&#xE897;" ToolTip="Справка (F1)" AutomationProperties.Name="Справка"
+                 Visibility="{Binding HasGuide,RelativeSource={RelativeSource TemplatedParent},Converter={StaticResource FlagVisibility}}"
+                 Style="{StaticResource CaptionButton}" Command="ApplicationCommands.Help"/>
+         <Button x:Name="MinButton" Content="&#xE921;" ToolTip="Свернуть" AutomationProperties.Name="Свернуть"
+                 Visibility="{Binding CanMinimize,RelativeSource={RelativeSource TemplatedParent},Converter={StaticResource FlagVisibility}}"
+                 Style="{StaticResource CaptionButton}" Command="{x:Static SystemCommands.MinimizeWindowCommand}"/>
+         <Button x:Name="MaxButton" Content="&#xE922;" ToolTip="Развернуть" AutomationProperties.Name="Развернуть"
+                 Style="{StaticResource CaptionButton}" Command="{x:Static SystemCommands.MaximizeWindowCommand}"/>
+         <Button x:Name="CloseButton" Tag="Close" Content="&#xE8BB;" ToolTip="Закрыть" AutomationProperties.Name="Закрыть"
+                 Visibility="{Binding CanDismiss,RelativeSource={RelativeSource TemplatedParent},Converter={StaticResource FlagVisibility}}"
+                 Style="{StaticResource CaptionButton}" Command="{x:Static SystemCommands.CloseWindowCommand}"/>
+        </StackPanel>
+        <Image Width="19" Height="19" Margin="0,0,9,0" Source="{Binding CaptionIcon,RelativeSource={RelativeSource TemplatedParent}}"/>
+        <TextBlock Text="{TemplateBinding Title}" Foreground="#1C4562" FontSize="15" FontWeight="SemiBold"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+       </DockPanel>
+      </Border>
+      <AdornerDecorator>
+       <ContentPresenter ContentSource="Content"/>
+      </AdornerDecorator>
+     </DockPanel>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="ResizeMode" Value="NoResize">
+      <Setter TargetName="MaxButton" Property="Visibility" Value="Collapsed"/>
+     </Trigger>
+     <Trigger Property="WindowState" Value="Maximized">
+      <Setter TargetName="MaxButton" Property="Content" Value="&#xE923;"/>
+      <Setter TargetName="MaxButton" Property="ToolTip" Value="Восстановить"/>
+      <Setter TargetName="MaxButton" Property="AutomationProperties.Name" Value="Восстановить"/>
+      <Setter TargetName="Frame" Property="Margin" Value="{x:Static SystemParameters.WindowResizeBorderThickness}"/>
+     </Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate>
+  </Setter.Value></Setter>
  </Style>
  <Style TargetType="Button">
   <Setter Property="Margin" Value="2"/><Setter Property="Padding" Value="9,4"/>
@@ -46,10 +255,12 @@
   </Setter.Value></Setter>
  </Style>
  <Style TargetType="TextBox">
-  <Setter Property="Padding" Value="4,3"/><Setter Property="BorderBrush" Value="#BEBEBE"/>
+  <Setter Property="Padding" Value="4,3"/><Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="2"/>
  </Style>
- <Style TargetType="PasswordBox"><Setter Property="Margin" Value="2"/><Setter Property="Padding" Value="4,3"/></Style>
+ <Style TargetType="PasswordBox"><Setter Property="Margin" Value="2"/><Setter Property="Padding" Value="4,3"/>
+  <Setter Property="BorderBrush" Value="{StaticResource InputBorder}"/>
+ </Style>
  <Style TargetType="ComboBox"><Setter Property="Margin" Value="2"/><Setter Property="MinHeight" Value="26"/><Setter Property="Padding" Value="5,3"/></Style>
  <Style TargetType="CheckBox"><Setter Property="Margin" Value="4,5"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
  <Style TargetType="ListBoxItem">

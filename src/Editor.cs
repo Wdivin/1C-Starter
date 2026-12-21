@@ -60,7 +60,7 @@ static class Editor
             plans.View,
             Stack(Header("Прочие свойства"),Field("Группа",groups),Field("Двойной щелчок",dbl),favorite)
         };
-        var nav=new ListBox{Width=182,ItemsSource=new[]{"1. Сведения","2. Подключение","3. Аутентификация","4. Резервное копирование","5. Прочие свойства"},Background=ColorOf("#F1F1F1"),BorderThickness=new Thickness(0)};
+        var nav=new ListBox{Width=182,ItemsSource=new[]{"1. Сведения","2. Подключение","3. Аутентификация","4. Резервное копирование","5. Прочие свойства"},Background=Brushes.Transparent,BorderThickness=new Thickness(0)};
         var frame=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(10,0,6,10),Background=Brushes.White};
         string[] help={"Платформы","Первые шаги","Пользователи","Резервное копирование","Список и группы"};
         void UpdateHelp()
@@ -98,6 +98,6 @@ static class Editor
             if (b.Group.Contains("\\\\") || b.Group.Count(c=>c=='\\')>60) throw new InvalidDataException("Проверьте путь группы.");
             if (b.BackupDir=="") throw new InvalidDataException("Укажите каталог для копий.");
             userEditor?.Apply(b,list,vault);
-        },width:780,height:594);
+        },width:780,height:635);
     }
 }

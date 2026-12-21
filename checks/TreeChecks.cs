@@ -237,7 +237,7 @@ static class TreeChecks
         Check(main.Table.Columns.SequenceEqual(new[]{main.NameCol,main.VersionCol,main.SizeCol}),"date hides before size");
         main.Dispatcher.InvokeAsync(()=>{
             var notice=main.OwnedWindows.OfType<Window>().Single();
-            Render((FrameworkElement)notice.Content,"notice-preview");
+            DialogChecks.Render(notice,"notice-preview");
             notice.Close();
         },DispatcherPriority.ApplicationIdle);
         Check(!UI.Ask("Убрать «Север · продажи» из списка?\n\nДанные базы останутся на месте.",

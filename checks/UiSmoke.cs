@@ -29,6 +29,7 @@ static class UiSmoke
                     if(dialog==null || dialog.Title!=title)throw new Exception("Dialog not found: "+title);
                     visited=true;
                     dialog.UpdateLayout();
+                    DialogChecks.Frame(dialog);
                     inspect?.Invoke(dialog);
                     Console.WriteLine($"OK  {title} {dialog.ActualWidth}x{dialog.ActualHeight}");
                 }
@@ -48,6 +49,7 @@ static class UiSmoke
         }
         PressHelp(main);
         var firstHelp=main.OwnedWindows.OfType<GuideWindow>().Single();
+        DialogChecks.Render(firstHelp,"guide-window");
         if(firstHelp.Navigation.SelectedItem is not HelpTopic {Title:"Первые шаги"})throw new Exception("F1 from main");
         firstHelp.Close();
         if(main.Menus.Items.OfType<MenuItem>().Any(x=>!x.HasItems))throw new Exception("Top-level menu with no submenu");
@@ -61,18 +63,18 @@ static class UiSmoke
         if(help.Navigation.Items.Count!=GuideWindow.Topics.Length)throw new Exception("Help reset");
         help.Close();
         Console.WriteLine("OK  help menu, search, reset");
-        Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы");
+        Modal(()=>InvokeMenu("Карточка базы…"),"Карточка базы",window=>DialogChecks.Render(window,"base-card"));
         if(!main.Bases.IsKeyboardFocusWithin && (main.IsActive || FocusManager.GetFocusedElement(main)!=main.Bases))
             throw new Exception("List did not regain focus after Ctrl+I");
         Console.WriteLine("OK  list focus after closing the base card");
-        Modal(main.ShowPlatforms,"Установленные платформы");
+        Modal(main.ShowPlatforms,"Установленные платформы",window=>DialogChecks.Render(window,"platform-window"));
         Modal(()=>Find(Find(main.Menus,"Сервис"),"Настройки…").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),"Настройки",window=>{
-            var body=(StackPanel)((DockPanel)window.Content).Children[1];
+            var body=(StackPanel)((ScrollViewer)((DockPanel)window.Content).Children[1]).Content;
             var import=body.Children.OfType<Button>().Single(b=>b.Content is StackPanel row &&
                 row.Children.OfType<TextBlock>().Any(t=>t.Text=="Импорт из StartManager…"));
             if(!import.IsEnabled || ((StackPanel)import.Content).Children[0] is not Image)
                 throw new Exception("Import command unavailable in Settings");
-            TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)window.Content),"settings");
+            DialogChecks.Render(window,"settings");
             if(!body.Children.OfType<CheckBox>().Any(x=>x.Content as string=="Запускать при входе в Windows") ||
                 !body.Children.OfType<DockPanel>().SelectMany(x=>x.Children.OfType<ComboBox>()).Any(c=>c.Items.Contains("Свёрнуто в трей")))
                 throw new Exception("Missing startup settings");
@@ -84,6 +86,7 @@ static class UiSmoke
         });
         Modal(Main.ArchiverSettings,"Архиваторы");
         Modal(main.ScheduleOverview,"Расписание копий",window=>{
+            DialogChecks.Render(window,"schedule-window");
             PressHelp(window);
             var topic=window.OwnedWindows.OfType<GuideWindow>().Single();
             if(topic.Navigation.SelectedItem is not HelpTopic {Title:"Расписание копий"})throw new Exception("F1 from schedule");
@@ -92,6 +95,7 @@ static class UiSmoke
         });
         Modal(()=>ScheduleDialog.Edit("Ночная",new ScheduleRule()),"Расписание · Ночная");
         Modal(()=>InvokeMenu("Свойства информационной базы…"),"Свойства информационной базы",window=>{
+            DialogChecks.Render(window,"editor-window");
             var body=(DockPanel)((DockPanel)window.Content).Children[1];
             var navigation=body.Children.OfType<ListBox>().Single();
             foreach(var (index,title) in new[]{(0,"Платформы и запуск"),(1,"Первые шаги"),(3,"Резервное копирование"),(4,"Список и группы")})
@@ -108,11 +112,11 @@ static class UiSmoke
         var original=File.ReadAllText(Store.FileName);
         Modal(()=>InvokeMenu("Убрать из списка…"),"Защита рабочей базы",window=>{
             var dock=(DockPanel)window.Content;
-            var foot=(DockPanel)dock.Children[0];
+            var foot=(DockPanel)((Border)dock.Children[0]).Child;
             var buttons=(StackPanel)foot.Children[0];
             var proceed=(Button)buttons.Children[0];
             if(proceed.IsEnabled)throw new Exception("Protection allowed by default");
-            var box=((StackPanel)dock.Children[1]).Children.OfType<CheckBox>().Single();
+            var box=((StackPanel)((ScrollViewer)dock.Children[1]).Content).Children.OfType<CheckBox>().Single();
             box.IsChecked=true;
             if(!proceed.IsEnabled)throw new Exception("Cannot give one-time permission");
         });
@@ -143,11 +147,11 @@ static class UiSmoke
             var table=(Grid)body.Children.OfType<ScrollViewer>().Single().Content;
             if(check.IsChecked!=false || !table.Children.OfType<Border>().Any(c=>(c.Child as TextBlock)?.Text==changed.Platform))
                 throw new Exception("Unsafe or incomplete review");
-            TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)window.Content),"review");
+            DialogChecks.Render(window,"review");
         });
         Modal(()=>Find(Find(main.Menus,"Сервис"),"Сменить мастер-пароль…").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)),
             "Смена мастер-пароля",window=>{
-                TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)window.Content),"password-change");
+                DialogChecks.Render(window,"password-change");
                 PressHelp(window);
                 var topic=window.OwnedWindows.OfType<GuideWindow>().Single();
                 if(topic.Navigation.SelectedItem is not HelpTopic {Title:"Защита профиля"})throw new Exception("Password help missing");

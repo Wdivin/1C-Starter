@@ -19,7 +19,7 @@ static class ScheduleDialog
         void Toggle()=>fields.IsEnabled=enabled.IsChecked==true;
         enabled.Click+=(_,_)=>Toggle();
         Toggle();
-        var info=Label("По умолчанию нужен открытый стартер. Для работы при закрытом окне подключите Планировщик Windows в «Сервис → Расписание копий». Сохраните свойства базы после настройки.");
+        var info=Label("Расписание работает в окне и в трее. Для работы после выхода из стартера подключите Планировщик Windows в «Сервис → Расписание копий». Сохраните свойства базы после настройки.");
         var applied=Dialog("Расписание · "+name,Stack(enabled,fields,info),()=>{
             if(enabled.IsChecked!=true)return;
             if(!TimeOnly.TryParseExact(time.Text.Trim(),["HH:mm","H:mm"],CultureInfo.InvariantCulture,DateTimeStyles.None,out var at))
@@ -64,7 +64,7 @@ public partial class Main
         var items=new ListView{View=grid,SelectionMode=SelectionMode.Single};
         var details=Label("");
         var status=Label("");
-        var dialog=new Window{Title="Расписание копий",Owner=this,Width=830,Height=495,MinWidth=620,MinHeight=400,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var dialog=new DialogWindow("Расписание копий",this){Width=830,Height=495,MinWidth=620,MinHeight=400};
         JobRow? RowNow()=>items.SelectedItem as JobRow;
         var grant=new Button();
         var retry=new Button{Content="Повторить пропуск"};
@@ -148,14 +148,19 @@ public partial class Main
         });
         var close=Btn("Закрыть",dialog.Close);
         close.IsCancel=true;
-        var body=new DockPanel{Margin=new Thickness(10)};
-        var head=Stack(Header("Расписания на этом компьютере"),Row(toggle,status));
-        var actions=Row(edit,remove,grant,retry,Btn("Обновить",Reload));
-        var foot=Stack(actions,new ScrollViewer{Content=details,MaxHeight=92,VerticalScrollBarVisibility=ScrollBarVisibility.Auto},close);
-        close.HorizontalAlignment=HorizontalAlignment.Right;
+        close.MinWidth=96;
+        close.Tag="Primary";
+        var body=new DockPanel();
+        var integration=new DockPanel();
+        integration.Children.Add(toggle);
+        integration.Children.Add(status);
+        var head=Stack(Header("Расписания на этом компьютере"),integration);
+        var actions=new WrapPanel{Margin=new Thickness(0,6,0,0)};
+        foreach(var action in new[]{edit,remove,grant,retry,Btn("Обновить",Reload)})actions.Children.Add(action);
+        var foot=Stack(actions,new ScrollViewer{Content=details,MaxHeight=92,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         DockPanel.SetDock(head,Dock.Top);DockPanel.SetDock(foot,Dock.Bottom);
         body.Children.Add(head);body.Children.Add(foot);body.Children.Add(items);
-        dialog.Content=body;
+        dialog.Content=WithFooter(body,close);
         Reload();
         dialog.ShowDialog();
         if(retryAfter)Guard(Poll);

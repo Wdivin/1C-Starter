@@ -2,6 +2,12 @@ using System.Runtime.InteropServices;
 
 namespace Starter;
 
+sealed class MissingBaseFile(Base b):FileNotFoundException(
+    $"Нет файла 1Cv8.1CD в каталоге {Full(b.Folder)}",Path.Combine(Full(b.Folder),"1Cv8.1CD"))
+{
+    public string BaseName=>b.Name;
+}
+
 static class Launch
 {
     [DllImport("shell32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
@@ -46,7 +52,7 @@ static class Launch
     {
         b.Validate();
         if (!b.Remote && !File.Exists(Path.Combine(Full(b.Folder),"1Cv8.1CD")))
-            throw new FileNotFoundException("Нет файла 1Cv8.1CD в каталоге "+Full(b.Folder));
+            throw new MissingBaseFile(b);
         var info = new ProcessStartInfo(Resolve(b,designer)){ UseShellExecute=false, WorkingDirectory=Root };
         void Add(params string[] args) { foreach (var x in args) info.ArgumentList.Add(x); }
         Add(designer?"DESIGNER":"ENTERPRISE", b.Remote?"/S":"/F", b.Remote ? b.Address : Full(b.Folder));

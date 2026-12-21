@@ -10,7 +10,7 @@ sealed record HelpTopic(string Title,string Text)
                    Text.Contains(word,StringComparison.OrdinalIgnoreCase));
 }
 
-sealed class GuideWindow : Window
+sealed class GuideWindow : DialogWindow
 {
     static readonly Lazy<HelpTopic[]> contents=new(ReadGuide);
     internal static HelpTopic[] Topics=>contents.Value;
@@ -38,6 +38,7 @@ sealed class GuideWindow : Window
         "Архиваторы"=>"Архиваторы",
         "Очистка кеша"=>"Очистка",
         "Карточка базы"=>"Карточка",
+        "База недоступна"=>"Список и группы",
         "Установленные платформы"=>"Платформы",
         "Проверка целостности"=>"Проверка целостности",
         "Защита рабочей базы"=>"Рабочие",
@@ -77,30 +78,22 @@ sealed class GuideWindow : Window
     internal readonly RichTextBox Article=new(){IsReadOnly=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
         Background=Brushes.White,BorderBrush=ColorOf("#B8BEC2"),Padding=new Thickness(15,10,15,10)};
 
-    public GuideWindow(Window owner)
+    public GuideWindow(Window owner):base("Справка · Стартер 1С "+Updates.Current.ToString(3),owner,
+        "Руководство пользователя",guide:false,minimize:true)
     {
-        Owner=owner;
-        Title="Справка · Стартер 1С "+Updates.Current.ToString(3);
-        WindowStartupLocation=WindowStartupLocation.CenterOwner;
         Width=Math.Min(900,SystemParameters.WorkArea.Width-20);
         Height=Math.Min(655,SystemParameters.WorkArea.Height-20);
         MinWidth=580; MinHeight=360;
-        Background=ColorOf("#F1F1F1");
-        FontFamily=new FontFamily("Segoe UI"); FontSize=13;
         var top=Field("Поиск по справке",Search,Btn("Очистить",Search.Clear),130);
         top.Margin=new Thickness(0,0,0,8);
         var close=Btn("Закрыть",Close);
-        close.MinWidth=95;
-        var foot=new DockPanel{Margin=new Thickness(0,8,0,0)};
-        DockPanel.SetDock(close,Dock.Right);
-        foot.Children.Add(close);
-        foot.Children.Add(Label("Ctrl+F — поиск     Esc — закрыть"));
-        var layout=new DockPanel{Margin=new Thickness(12)};
+        close.MinWidth=96;
+        close.Tag="Primary";
+        var layout=new DockPanel();
         DockPanel.SetDock(top,Dock.Top);
-        DockPanel.SetDock(foot,Dock.Bottom);
-        layout.Children.Add(top);layout.Children.Add(foot);
+        layout.Children.Add(top);
         layout.Children.Add(Navigation);layout.Children.Add(Article);
-        Content=layout;
+        Content=WithFooter(layout,close,Label("Ctrl+F — поиск     Esc — закрыть"));
 
         Navigation.SelectionChanged+=(_,_)=>Display();
         Search.TextChanged+=(_,_)=>Filter();

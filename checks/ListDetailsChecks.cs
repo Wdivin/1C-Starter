@@ -96,7 +96,8 @@ static class ListDetailsChecks
                 var lines=panel.Children.OfType<Border>().Skip(1).Select(x=>(StackPanel)x.Child).ToArray();
                 Verify(lines.Select(x=>x.Children.OfType<TextBox>().Single().Text).SequenceEqual(rows.Select(x=>x.Target.Path)),
                     "full local and roaming paths in the cache dialog");
-                TreeChecks.Render((FrameworkElement)System.Windows.Media.VisualTreeHelper.GetParent((FrameworkElement)dialog.Content),"cache-preview");
+                DialogChecks.Render(dialog,"cache-preview");
+                Verify(ReferenceEquals(((DialogWindow)dialog).CaptionIcon,MenuArt.Source("Очистить кеш…")),"cache caption artwork");
                 CheckBox First()=>((DockPanel)((StackPanel)((Border)panel.Children[1]).Child).Children[0]).Children.OfType<CheckBox>().Single();
                 First().IsChecked=false;
                 var filters=(StackPanel)((StackPanel)body.Children[0]).Children[1];

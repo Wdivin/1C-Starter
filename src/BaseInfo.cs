@@ -111,9 +111,8 @@ public partial class Main
     internal void ShowInfo(Base b)
     {
         var kind=b.Effective(Protection.ProtectedKeys(list));
-        var card=new Window{Title="Карточка базы",Owner=this,Width=670,MinWidth=460,
-            SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-20,
-            WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var card=new DialogWindow("Карточка базы",this){Width=670,MinWidth=460,MinHeight=300,
+            SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-20};
         var rows=Stack();
         var fields=new List<(string,TextBlock)>();
         TextBlock Add(string label,string value="…")
@@ -195,14 +194,10 @@ public partial class Main
         var copy=Btn("Скопировать",()=>Clipboard.SetText(b.Name+"\n"+string.Join("\n",fields.Select(x=>x.Item1+": "+x.Item2.Text))));
         var close=Btn("Закрыть",card.Close);
         close.IsCancel=true;
-        var bottom=Row(copy,close);
-        bottom.HorizontalAlignment=HorizontalAlignment.Right;
-        bottom.Margin=new Thickness(0,8,0,0);
-        DockPanel.SetDock(bottom,Dock.Bottom);
-        var panel=new DockPanel{Margin=new Thickness(12)};
-        panel.Children.Add(bottom);
-        panel.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.White,Padding=new Thickness(9)});
-        card.Content=panel;
+        close.MinWidth=96;
+        close.Tag="Primary";
+        card.Content=WithFooter(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            Background=Brushes.White,Padding=new Thickness(9)},close,copy);
         int request=0;
         async Task ResolveClient()
         {

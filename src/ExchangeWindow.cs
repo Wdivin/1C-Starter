@@ -18,7 +18,7 @@ public partial class Main
         var picker=new OpenFileDialog{Filter="StartManager 1.4 и 2.0|v8config.smc;settings.json;*.zip|Файлы настроек|*.smc;*.json;*.zip",
             Title="Выберите v8config.smc, settings.json или ZIP-снимок списка StartManager"};
         if(Directory.Exists(old))picker.InitialDirectory=old;
-        if(picker.ShowDialog()!=true)return;
+        if(!Pick(picker))return;
         var path=picker.FileName;
         string reference=Standard;
         if(!Path.GetExtension(path).Equals(".zip",StringComparison.OrdinalIgnoreCase))

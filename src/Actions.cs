@@ -22,8 +22,9 @@ public partial class Main
         if(folder==null) return;
         using var cancel=new CancellationTokenSource();
         var stop=Btn("Остановить",()=>cancel.Cancel());
-        var progress=new Window{Owner=this,Title="Поиск файловых баз",Width=430,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Content=Stack(Label(folder),new ProgressBar{IsIndeterminate=true,Height=5,Margin=new Thickness(5)},stop)};
+        var progress=new DialogWindow("Поиск файловых баз",this,guide:false,resize:false){
+            Width=460,SizeToContent=SizeToContent.Height,
+            Content=WithFooter(Stack(Label(folder),ProgressTrack()),stop)};
         progress.Closing+=(_,_)=>cancel.Cancel();
         int skipped=0;
         List<Base> found=[];
@@ -61,8 +62,8 @@ public partial class Main
     void SaveCopy()
     {
         Directory.CreateDirectory(Snapshots);
-        var d=new SaveFileDialog{Filter="Список стартера|*.json",InitialDirectory=Snapshots,FileName=Path.GetFileName(Store.Snapshot("Вручную"))};
-        if(d.ShowDialog()==true)
+        var d=new SaveFileDialog{Title="Сохранить снимок списка баз",Filter="Список стартера|*.json",InitialDirectory=Snapshots,FileName=Path.GetFileName(Store.Snapshot("Вручную"))};
+        if(Pick(d))
         {
             Atomic(d.FileName,JsonSerializer.Serialize(list,Json));
             Status.Text="Сохранено: "+d.FileName;

@@ -6,17 +6,13 @@ public partial class Main
     {
         var stage=Header(title);
         stage.TextWrapping=TextWrapping.Wrap;
-        var bar=new ProgressBar{Height=7,IsIndeterminate=true,Margin=new Thickness(4,8,4,6)};
+        var bar=ProgressTrack();
         var time=Label("");
         var watch=Stopwatch.StartNew();
         var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         timer.Tick+=(_,_)=>time.Text="Прошло "+watch.Elapsed.ToString(@"hh\:mm\:ss");
         ExportWait? current=null;
         var stop=new Button{Content="Остановить выгрузку…",Visibility=Visibility.Collapsed};
-        var footer=new DockPanel();
-        DockPanel.SetDock(stop,Dock.Right);
-        footer.Children.Add(stop);
-        footer.Children.Add(time);
         var progress=new Progress<BackupStep>(step=>{
             stage.Text=step.Title;
             bar.IsIndeterminate=step.Percent==null;
@@ -24,11 +20,10 @@ public partial class Main
             current=step.Export;
             stop.Visibility=current?.Active==true?Visibility.Visible:Visibility.Collapsed;
         });
-        var content=Stack(stage,bar,footer);
+        var content=Stack(stage,bar);
         if(details!=null)content.Children.Add(details);
-        var dialog=new Window{Owner=this,Title=title,Width=490,ResizeMode=ResizeMode.NoResize,
-            SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Content=new Border{Padding=new Thickness(14),Child=content}};
+        var dialog=new DialogWindow(title,this,dismiss:false,guide:false,resize:false){
+            Width=490,SizeToContent=SizeToContent.Height,Content=WithFooter(content,stop,time)};
         dialog.Closing+=(_,e)=>e.Cancel=busy;
         stop.Click+=(_,_)=>{
             var export=current;

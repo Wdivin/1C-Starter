@@ -20,11 +20,12 @@ public partial class Main
         var selected=Input();
         selected.IsReadOnly=true;
         selected.ToolTip="Полный путь выбранной строки";
-        var window=new Window{Title="Установленные платформы",Owner=this,Width=860,Height=590,
-            MinWidth=620,MinHeight=460,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var window=new DialogWindow("Установленные платформы",this){Width=860,Height=590,MinWidth=620,MinHeight=460};
         var close=Btn("Закрыть",window.Close);
         close.IsCancel=true;
-        var actions=Row();
+        close.Tag="Primary";
+        close.MinWidth=96;
+        var actions=new WrapPanel();
         var remove=new Button{Content="Убрать из списка",ToolTip="Убрать ручной путь. Файлы 1С останутся на месте."};
         remove.Click+=(_,_)=>{
             if(sources.SelectedItem is not PlatformSource {Manual:true} item)return;
@@ -77,15 +78,12 @@ public partial class Main
         var header=Header("Каталоги и файлы поиска");
         Grid.SetRow(header,1);Grid.SetRow(sources,2);
         grid.Children.Add(clients);grid.Children.Add(header);grid.Children.Add(sources);
-        var foot=new DockPanel();
-        DockPanel.SetDock(close,Dock.Right);
-        foot.Children.Add(close);foot.Children.Add(state);
         var top=Stack(actions,Header("Клиенты 1С 8.3 и 8.5"));
-        var bottom=Stack(selected,foot);
+        var bottom=Stack(selected);
         DockPanel.SetDock(top,Dock.Top);DockPanel.SetDock(bottom,Dock.Bottom);
-        var body=new DockPanel{Margin=new Thickness(10)};
+        var body=new DockPanel();
         body.Children.Add(top);body.Children.Add(bottom);body.Children.Add(grid);
-        window.Content=body;
+        window.Content=WithFooter(body,close,state);
         window.Loaded+=(_,_)=>Guard(ScanNow);
         window.ShowDialog();
     }

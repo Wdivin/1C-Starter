@@ -94,11 +94,11 @@ static class StartupChecks
             window.Dispatcher.InvokeAsync(()=>{
                 var settings=Application.Current.Windows.OfType<Window>().Single(w=>w.Title=="Настройки");
                 var panel=(DockPanel)settings.Content;
-                var body=(StackPanel)panel.Children[1];
+                var body=(StackPanel)((ScrollViewer)panel.Children[1]).Content;
                 var boxes=body.Children.OfType<CheckBox>();
                 boxes.Single(c=>(string)c.Content=="При сворачивании убирать окно в трей").IsChecked=toTray;
                 boxes.Single(c=>(string)c.Content=="Сворачивать после запуска базы").IsChecked=enabled;
-                var footer=(DockPanel)panel.Children[0];
+                var footer=(DockPanel)((Border)panel.Children[0]).Child;
                 var buttons=footer.Children.OfType<StackPanel>().Single();
                 var apply=buttons.Children.OfType<Button>().Single(b=>b.IsDefault);
                 apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
