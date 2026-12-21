@@ -193,7 +193,7 @@ static class Tests
         ChannelChecks.Rules();
         Assert(GuideWindow.Topics.Any(t=>t.Title=="Архиваторы" && t.Text.Contains("15 минут")) &&
             GuideWindow.Topics.Any(t=>t.Title=="Диагностический отчёт" && t.Text.Contains("7 дней")) &&
-            GuideWindow.Topics.Any(t=>t.Title=="Перенос и обновление" && t.Text.Contains("перезапуск")),
+            GuideWindow.Topics.Any(t=>t.Title=="Перенос и обновление" && t.Text.Contains("перезапуск") && t.Matches("RC стабильные версии")),
             "guide includes archive timeout, diagnostics and restart instructions");
         Assert(GuideWindow.Topics.Length>=15 && GuideWindow.Topics.Any(t=>t.Matches("Ctrl+Shift+F7")) &&
             GuideWindow.Topics.Any(t=>t.Matches("архиватор RAR")),"offline guide and search index");
