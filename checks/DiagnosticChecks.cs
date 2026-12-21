@@ -61,6 +61,14 @@ static class DiagnosticChecks
         Check(Updates.Apply(staged,false)==null && Hash(installed)==expected,"ordinary exit does not restart");
         File.Copy(older,installed,true);
         using var child=Updates.Apply(staged,true)??throw new Exception("No restarted process");
+        CloseFixture(child);
+        Check(Hash(installed)==expected && Hash(installed+".previous")==original &&
+            Hash(Store.FileName)==profile,"restart keeps profile and previous executable");
+        Check(Updates.Apply(staged,true)==null,"same version does not restart twice");
+    }
+
+    internal static void CloseFixture(Process child)
+    {
         child.WaitForInputIdle(15000);
         AutomationElement? exit=null;
         for(int i=0;i<75 && exit==null;i++)
@@ -73,9 +81,7 @@ static class DiagnosticChecks
         }
         Check(exit!=null && exit.Current.ProcessId==child.Id,"visible updated window "+child.MainWindowTitle);
         ((InvokePattern)exit!.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-        Check(child.WaitForExit(10000) && Hash(installed)==expected && Hash(installed+".previous")==original &&
-            Hash(Store.FileName)==profile,"restart keeps profile and previous executable");
-        Check(Updates.Apply(staged,true)==null,"same version does not restart twice");
+        Check(child.WaitForExit(10000),"test instance closed");
     }
 
     public static void Run()

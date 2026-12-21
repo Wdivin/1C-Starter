@@ -2,16 +2,20 @@ param(
     [Parameter(Mandatory)][string]$OldExe,
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$GitHubHash,
     [string]$ExampleData,
-    [string]$Columns
+    [string]$Columns,
+    [switch]$Preview
 )
 $ErrorActionPreference = 'Stop'
+if ($Preview -and (!$GitHubHash -or [version](Get-Item -LiteralPath $OldExe).VersionInfo.FileVersion -lt [version]'0.9.1.0')) {
+    throw 'The GitHub preview channel requires a starter with channel support and an expected SHA-256.'
+}
 $release = Join-Path $PSScriptRoot '..\Releases'
 $expected = if ($GitHubHash) { $GitHubHash } else { (Get-FileHash -LiteralPath (Join-Path $release 'Starter.exe')).Hash }
 $trial = Join-Path $PSScriptRoot ('bin\trial-' + [guid]::NewGuid())
 $data = New-Item -Path (Join-Path $trial 'Data') -ItemType Directory -Force
 $exe = Join-Path $trial 'Starter.exe'
 Copy-Item -LiteralPath $OldExe -Destination $exe
-$source = if ($GitHubHash) { 'GitHub' } else { (Resolve-Path $release).Path }
+$source = if ($Preview) { 'GitHub:preview' } elseif ($GitHubHash) { 'GitHub' } else { (Resolve-Path $release).Path }
 [IO.File]::WriteAllText((Join-Path $data.FullName 'updates.txt'),$source)
 $state = Join-Path $data.FullName 'list.json'
 [IO.File]::WriteAllText($state,'{"Schema":1,"Bases":[{"Name":"Test","Remote":true,"Server":"test","Catalog":"sample","Version":"8.5","Favorite":true}]}')
@@ -38,7 +42,9 @@ if ($Columns) { Copy-Item -LiteralPath $Columns -Destination (Join-Path $data.Fu
 $before = Get-ChildItem -LiteralPath $data.FullName -Recurse -File | Get-FileHash
 $previous = (Get-FileHash -LiteralPath $exe).Hash
 function Test-StarterWindow {
-    $version=([version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion).ToString(3)
+    $fileVersion=[version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+    $version=$fileVersion.ToString(3)
+    if ($fileVersion.Revision -gt 0) { $version += "-rc.$($fileVersion.Revision)" }
     $proc = Start-Process -FilePath $exe -WorkingDirectory $trial -WindowStyle Hidden -PassThru
     $null = $proc.WaitForInputIdle(12000)
     $limit = if ($GitHubHash) { 700 } else { 60 }

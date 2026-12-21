@@ -52,6 +52,14 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--channels",var manifestFilePath]){ChannelChecks.Channels(manifestFilePath);return;}
+        if(args is ["--confirm-test",var trialRoot]){ChannelChecks.Confirm(trialRoot);return;}
+        if(args is ["--channel-trial",var originalExe,var upgradeExe,var signedManifest]){ChannelChecks.Trial(originalExe,upgradeExe,signedManifest);return;}
+        if(args is ["--preview-online"]){
+            Updates.Source=Updates.Preview;
+            Assert(Updates.Check(new Version(0,0,0,0)) && File.Exists(Updates.Pending),"GitHub test channel · "+Updates.ReadyVersion);
+            return;
+        }
         if(args is ["--dialogs"]){DialogChecks.Run();return;}
         if(args is ["--diagnostics"]){DiagnosticChecks.Run();return;}
         if(args is ["--update-restart",var older]){DiagnosticChecks.Restart(older);return;}
@@ -182,6 +190,7 @@ static class Tests
         ProfileChecks.Run().GetAwaiter().GetResult();
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         GuideWindow.Register();
+        ChannelChecks.Rules();
         Assert(GuideWindow.Topics.Any(t=>t.Title=="Архиваторы" && t.Text.Contains("15 минут")) &&
             GuideWindow.Topics.Any(t=>t.Title=="Диагностический отчёт" && t.Text.Contains("7 дней")) &&
             GuideWindow.Topics.Any(t=>t.Title=="Перенос и обновление" && t.Text.Contains("перезапуск")),

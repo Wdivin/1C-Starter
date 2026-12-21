@@ -7,7 +7,17 @@ static class Updates
     public static Version Current => typeof(Updates).Assembly.GetName().Version!;
     static string Config => Path.Combine(Data,"updates.txt");
     public const string GitHub = "GitHub";
+    public const string Preview = "GitHub:preview";
+    internal static bool Online(string source)=>source is GitHub or Preview;
+    internal static string Display(Version v)=>v.ToString(3)+(v.Revision>0?$"-rc.{v.Revision}":"");
+    // Revision zero denotes the final build, newer than every RC of the same release.
+    internal static bool Newer(Version next,Version current)
+    {
+        if(next.ToString(3)!=current.ToString(3))return next>current;
+        return current.Revision>0 && (next.Revision==0 || next.Revision>current.Revision);
+    }
     const string Releases = "https://github.com/Wdivin/1C-Starter/releases/";
+    const string Index = "https://api.github.com/repos/Wdivin/1C-Starter/releases?per_page=100";
     static readonly HttpClient Http = new() { Timeout=TimeSpan.FromMinutes(3) };
     static readonly object Sync = new();
     public static string Source
@@ -61,6 +71,50 @@ static class Updates
             output.Write(buffer,0,n);
         }
     }
+    static string Text(string url,int limit=16384)
+    {
+        using var data=new MemoryStream();
+        Download(url,data,limit);
+        return Encoding.UTF8.GetString(data.ToArray());
+    }
+
+    internal static Version? FindPreview(string index,Version stable)
+    {
+        using var doc=JsonDocument.Parse(index);
+        Version? selected=null;
+        foreach(var item in doc.RootElement.EnumerateArray())
+        {
+            if(!item.TryGetProperty("prerelease",out var preview) || preview.ValueKind!=JsonValueKind.True ||
+                !item.TryGetProperty("draft",out var draft) || draft.ValueKind!=JsonValueKind.False ||
+                !item.TryGetProperty("tag_name",out var tag) || tag.ValueKind!=JsonValueKind.String)continue;
+            var match=Regex.Match(tag.GetString()!,@"^v(\d{1,5}\.\d{1,5}\.\d{1,5})-rc\.([1-9]\d{0,4})$");
+            if(!match.Success || !Version.TryParse(match.Groups[1].Value+"."+match.Groups[2].Value,out var v) ||
+                v.Revision>65534 || "v"+Display(v)!=tag.GetString() || !Newer(v,selected??stable))continue;
+            selected=v;
+        }
+        return selected;
+    }
+
+    internal static (string Manifest,Release Release) Fetch(string source,Func<string,int,string> read)
+    {
+        if(!Online(source))
+        {
+            var local=File.ReadAllText(Path.Combine(Full(source),"release.json"));
+            return (local,Verify(local));
+        }
+        var manifest=read(Releases+"latest/download/release.json",16384);
+        var release=Verify(manifest,true);
+        var stable=Version.Parse(release.Version);
+        if(stable.Revision!=0)throw new InvalidDataException("Ожидался стабильный выпуск.");
+        if(source==Preview && FindPreview(read(Index,4_000_000),stable) is {} candidate)
+        {
+            manifest=read(Releases+"download/v"+Display(candidate)+"/release.json",16384);
+            release=Verify(manifest,true);
+            if(release.Version!=candidate.ToString())throw new InvalidDataException("Подписанная версия не совпадает с тестовым выпуском.");
+        }
+        return (manifest,release);
+    }
+
     public static bool Check() => Check(Current);
     internal static bool Check(Version installed)
     {
@@ -68,18 +122,11 @@ static class Updates
         {
             string source=Source;
             if(source=="")return false;
-            bool online=source==GitHub;
-            string manifest;
-            if(online)
-            {
-                using var data=new MemoryStream();
-                Download(Releases+"latest/download/release.json",data,16384);
-                manifest=Encoding.UTF8.GetString(data.ToArray());
-            }
-            else manifest=File.ReadAllText(Path.Combine(Full(source),"release.json"));
-            var r=Verify(manifest,online);
+            bool online=Online(source);
+            var (manifest,r)=Fetch(source,Text);
             var version=Version.Parse(r.Version);
-            if(version<=installed)return false;
+            if(Source!=source)return false;
+            if(!Newer(version,installed)){pending=null;return false;}
             if(pending is { } staged && staged.Source==source && staged.Version==version && File.Exists(staged.Exe))
             {
                 try {Validate(staged.Exe,r);return true;}
@@ -94,7 +141,7 @@ static class Updates
                 if(online)
                 {
                     using var file=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-                    Download(Releases+"download/v"+version.ToString(3)+"/Starter.exe",file,250_000_000);
+                    Download(Releases+"download/v"+Display(version)+"/Starter.exe",file,250_000_000);
                 }
                 else File.Copy(Path.Combine(Full(source),"Starter.exe"),temp);
                 Validate(temp,r);
@@ -113,7 +160,9 @@ static class Updates
         if(pending is not {} ready || ready.Source!=Source)return;
         string exe=ready.Exe;
         using var stream=File.OpenRead(exe);
-        Validate(exe,Verify(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe)!,"release.json")),ready.Source==GitHub));
+        var manifest=Verify(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe)!,"release.json")),Online(ready.Source));
+        if(manifest.Version!=ready.Version.ToString())throw new InvalidDataException("Отложенный выпуск изменился. Проверьте обновления ещё раз.");
+        Validate(exe,manifest);
         var start=new ProcessStartInfo(exe){UseShellExecute=false,ArgumentList={"--install",Environment.ProcessId.ToString()}};
         if(restart)start.ArgumentList.Add("--restart");
         Process.Start(start)?.Dispose();
@@ -133,10 +182,15 @@ static class Updates
         var r=Verify(File.ReadAllText(Path.Combine(directory.FullName,"release.json")));
         using var file=File.OpenRead(staged);
         Validate(staged,r);
-        if(!File.Exists(target)||Version.Parse(FileVersionInfo.GetVersionInfo(target).FileVersion!)>=Version.Parse(r.Version))return null;
-        File.Copy(staged,target+".new",true);
-        Validate(target+".new",r);
-        File.Replace(target+".new",target,target+".previous");
+        if(!File.Exists(target)||!Newer(Version.Parse(r.Version),Version.Parse(FileVersionInfo.GetVersionInfo(target).FileVersion!)))return null;
+        var replacement=target+"."+Guid.NewGuid().ToString("N")+".new";
+        try
+        {
+            File.Copy(staged,replacement);
+            Validate(replacement,r);
+            File.Replace(replacement,target,target+".previous");
+        }
+        finally {File.Delete(replacement);}
         if(!restart)return null;
         using var installed=File.OpenRead(target);
         Validate(target,r);

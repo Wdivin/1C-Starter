@@ -125,10 +125,21 @@ public partial class Main
         var afterLaunch=Check("Сворачивать после запуска базы",minimizeAfterLaunch);
         afterLaunch.ToolTip="Действует при запуске Предприятия и Конфигуратора. Место сворачивания задаётся флажком выше.";
         var source=Updates.Source;
-        var mode=Combo(["GitHub","Папка","Отключено"],source switch {""=>"Отключено",Updates.GitHub=>"GitHub",_=>"Папка"});
-        var folder=Input(source==Updates.GitHub?"":source);
+        string[] choices=["GitHub · стабильные версии","GitHub · тестовые версии","Папка","Отключено"];
+        var mode=Combo(choices,choices[source switch {Updates.GitHub=>0,Updates.Preview=>1,""=>3,_=>2}]);
+        var folder=Input(Updates.Online(source)?"":source);
         var path=Field("Папка выпусков",folder,Browse(folder));
-        void Toggle()=>path.Visibility=mode.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
+        var hint=Label("");
+        void Toggle()
+        {
+            path.Visibility=mode.SelectedIndex==2?Visibility.Visible:Visibility.Collapsed;
+            hint.Text=mode.SelectedIndex switch {
+                0=>"Только стабильные выпуски. Вход в GitHub не требуется.",
+                1=>"Включает предварительные выпуски (RC). Для проверки используйте отдельную копию стартера.",
+                2=>"Укажите каталог со Starter.exe и подписанным release.json.",
+                _=>"Проверка обновлений отключена."
+            };
+        }
         mode.SelectionChanged+=(_,_)=>Toggle();
         Toggle();
         var import=new Button{HorizontalAlignment=HorizontalAlignment.Left,ToolTip="Настройки StartManager из v8config.smc, settings.json или ZIP"};
@@ -145,16 +156,16 @@ public partial class Main
         });
         Dialog("Настройки",Stack(Header("Запуск и окно"),Field("При запуске",start),logon,minimize,afterLaunch,
             Header("Список и избранное"),auto,Label("Рабочий список сохраняется всегда. Ручные копии не удаляются."),import,
-            Header("Обновление стартера"),Field("Источник",mode),path,
-            Label("Проверка при запуске, установка при выходе. Для обновлений из GitHub вход в аккаунт не требуется.")),
+            Header("Обновление стартера"),Field("Источник",mode),path,hint),
             ()=>{
-                if(mode.SelectedIndex==1 && string.IsNullOrWhiteSpace(folder.Text))throw new InvalidDataException("Выберите папку выпусков.");
+                if(mode.SelectedIndex==2 && (string.IsNullOrWhiteSpace(folder.Text) || Updates.Online(folder.Text.Trim())))
+                    throw new InvalidDataException("Выберите папку выпусков.");
                 Commit(x=>x.AutoSave=auto.IsChecked==true);
                 Atomic(TraySetting,minimize.IsChecked==true?"on":"off");
                 minimizeToTray=minimize.IsChecked==true;
                 Atomic(MinimizeAfterLaunchSetting,afterLaunch.IsChecked==true?"on":"off");
                 minimizeAfterLaunch=afterLaunch.IsChecked==true;
-                Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>folder.Text.Trim(),_=>""};
+                Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>Updates.Preview,2=>folder.Text.Trim(),_=>""};
                 ShowUpdate(Updates.ReadyVersion);
                 Startup.Mode=(StartMode)start.SelectedIndex;
                 if(logon.IsEnabled && registered!=(logon.IsChecked==true))shortcut.Set(logon.IsChecked==true);
@@ -165,7 +176,7 @@ public partial class Main
     {
         UpdateReady.Visibility=version==null?Visibility.Collapsed:Visibility.Visible;
         if(version==null)return;
-        var label=Label("Обновить до "+version.ToString(3)+" и перезапустить");
+        var label=Label("Обновить до "+Updates.Display(version)+" и перезапустить");
         label.Margin=new Thickness(6,0,0,0);
         UpdateReady.Content=Row(MenuArt.Icon("Проверить обновления…")!,label);
     }
@@ -174,7 +185,7 @@ public partial class Main
         if(Updates.ReadyVersion is not {} version)return;
         if(busy || scheduledKey!=null || checking.Count!=0 || preparing)
         {Tell("Дождитесь завершения текущей операции.");return;}
-        if(!Ask($"Установить версию {version.ToString(3)} и снова открыть стартер?\n\nЗапущенные сеансы 1С останутся открыты. Если отложить перезапуск, обновление установится при выходе.",
+        if(!Ask($"Установить версию {Updates.Display(version)} и снова открыть стартер?\n\nЗапущенные сеансы 1С останутся открыты. Если отложить перезапуск, обновление установится при выходе.",
             "Перезапустить","Обновление стартера",owner:this))return;
         if(Updates.ReadyVersion!=version)return;
         if(checking.Count!=0){Tell("Дождитесь завершения проверки конфигурации.");return;}
@@ -187,9 +198,11 @@ public partial class Main
         if(Updates.Source=="") {if(manual) Settings();return;}
         try
         {
-            if(await Task.Run(Updates.Check))
-                ShowUpdate(Updates.ReadyVersion);
-            else if(manual) Tell("Установлена актуальная версия.");
+            var source=Updates.Source;
+            bool available=await Task.Run(Updates.Check);
+            if(Updates.Source!=source)return;
+            ShowUpdate(Updates.ReadyVersion);
+            if(!available && manual)Tell("В выбранном источнике нет более новой версии.");
         }
         catch(Exception ex){if(manual) Tell(ex.Message,true);else Status.Text="Обновление недоступно: "+ex.Message;}
     }

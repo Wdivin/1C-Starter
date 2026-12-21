@@ -79,7 +79,7 @@ sealed class GuideWindow : DialogWindow
     internal readonly RichTextBox Article=new(){IsReadOnly=true,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
         Background=Brushes.White,BorderBrush=ColorOf("#B8BEC2"),Padding=new Thickness(15,10,15,10)};
 
-    public GuideWindow(Window owner):base("Справка · Стартер 1С "+Updates.Current.ToString(3),owner,
+    public GuideWindow(Window owner):base("Справка · Стартер 1С "+Updates.Display(Updates.Current),owner,
         "Руководство пользователя",guide:false,minimize:true)
     {
         Width=Math.Min(900,SystemParameters.WorkArea.Width-20);

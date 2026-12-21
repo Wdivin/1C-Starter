@@ -44,7 +44,7 @@ public partial class Main : Window
         InitializeComponent();
         InitColumns();
         InitMoving();
-        Title="Стартер 1С   •   "+Updates.Current.ToString(3);
+        Title="Стартер 1С   •   "+Updates.Display(Updates.Current);
         BuildMenus();
         InitTray();
         UpdateReady.Click+=(_,_)=>Run(RestartForUpdate);

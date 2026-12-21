@@ -7,7 +7,7 @@ static class DiagnosticReport
     internal static string Create(Library data,PlatformCatalog? catalog,DateTime? scanned)
     {
         var text=new StringBuilder();
-        text.AppendLine($"Стартер 1С {Updates.Current.ToString(3)} · {DateTime.Now:dd.MM.yyyy HH:mm}");
+        text.AppendLine($"Стартер 1С {Updates.Display(Updates.Current)} · {DateTime.Now:dd.MM.yyyy HH:mm}");
         text.AppendLine($"Windows {Environment.OSVersion.Version} · {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture} · .NET {Environment.Version}");
         text.AppendLine();
         int remote=data.Bases.Count(b=>b.Remote);

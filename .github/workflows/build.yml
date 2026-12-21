@@ -1,0 +1,61 @@
+name: Windows checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+    outputs:
+      version:
+        value: ${{ jobs.check.outputs.version }}
+      sha256:
+        value: ${{ jobs.check.outputs.sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build portable x64
+        id: build
+        shell: pwsh
+        env:
+          REVISION: ${{ inputs.revision || '0' }}
+        run: |
+          $version = [version]([xml](Get-Content -Raw src/Starter.csproj)).Project.PropertyGroup.Version
+          if ($version.Build -lt 0 -or $version.Revision -ge 0) { throw 'Expected X.Y.Z in Starter.csproj' }
+          if ($env:REVISION -cnotmatch '^(0|[1-9][0-9]{0,4})$' -or [int]$env:REVISION -gt 65534) { throw 'Invalid revision' }
+          if ($env:REVISION -ne '0') { $version = [version]"$version.$env:REVISION" }
+          .\Build.ps1 -Version $version
+          $file = Get-Item Portable/Starter.exe
+          if ($file.VersionInfo.FileVersion -ne ([version]"$($version.ToString(3)).$env:REVISION").ToString()) { throw 'Unexpected file version' }
+          "version=$($version.ToString(3))" >> $env:GITHUB_OUTPUT
+          "sha256=$((Get-FileHash $file.FullName).Hash)" >> $env:GITHUB_OUTPUT
+      - name: Check starter and WPF layout
+        shell: pwsh
+        run: dotnet run --project checks/Checks.csproj -c Release
+      - name: Pass the checked executable to manual publication
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: checked-starter
+          path: Portable/Starter.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
