@@ -62,6 +62,7 @@ internal static class Program
                 if(recovery.Count>0)Tell("Проверка настроек при запуске\n\n"+string.Join("\n\n",recovery));
             };
             app.Run();
+            main.FinishDownload();
             Updates.OnExit(main.RestartAfterUpdate);
         }
         catch(Exception ex){Tell(ex.Message,true);}

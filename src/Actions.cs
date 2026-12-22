@@ -165,7 +165,9 @@ public partial class Main
                 minimizeToTray=minimize.IsChecked==true;
                 Atomic(MinimizeAfterLaunchSetting,afterLaunch.IsChecked==true?"on":"off");
                 minimizeAfterLaunch=afterLaunch.IsChecked==true;
-                Updates.Source=mode.SelectedIndex switch {0=>Updates.GitHub,1=>Updates.Preview,2=>folder.Text.Trim(),_=>""};
+                var newSource=mode.SelectedIndex switch {0=>Updates.GitHub,1=>Updates.Preview,2=>folder.Text.Trim(),_=>""};
+                if(newSource!=Updates.Source)CancelDownload();
+                Updates.Source=newSource;
                 ShowUpdate(Updates.ReadyVersion);
                 Startup.Mode=(StartMode)start.SelectedIndex;
                 if(logon.IsEnabled && registered!=(logon.IsChecked==true))shortcut.Set(logon.IsChecked==true);
@@ -193,17 +195,75 @@ public partial class Main
         try {ExitApplication();}
         finally {if(sessionRunning)RestartAfterUpdate=false;}
     }
+    CancellationTokenSource? downloadStop;
+    Task<bool>? downloadWorker;
+
+    void CancelDownload()
+    {
+        if(downloadStop==null)return;
+        UpdateActivity.IsEnabled=false;
+        DownloadLabel.Text="Отмена…";
+        downloadStop.Cancel();
+    }
+
+    internal void FinishDownload()
+    {
+        // The UI dispatcher has stopped. Give the worker time to remove its temporary file.
+        try {downloadWorker?.Wait(TimeSpan.FromSeconds(3));}
+        catch(AggregateException){ /* Incomplete transfers cannot be installed. */ }
+    }
+
+    void DisplayTransfer(string caption)
+    {
+        UpdateReady.Visibility=Visibility.Collapsed;
+        DownloadLabel.Text=caption;
+        UpdateActivity.Visibility=Visibility.Visible;
+    }
+
     async Task Update(bool manual)
     {
         if(Updates.Source=="") {if(manual) Settings();return;}
+        await RunUpdate(manual,(token,progress)=>Updates.Check(Updates.Current,token,progress));
+    }
+
+    internal async Task RunUpdate(bool manual,Func<CancellationToken,IProgress<DownloadProgress>,bool> check)
+    {
+        if(downloadStop!=null)
+        {
+            if(manual && UpdateActivity.Visibility!=Visibility.Visible)DisplayTransfer("Проверка обновлений…");
+            return;
+        }
+        var source=Updates.Source;
+        if(manual && Status.Text=="Загрузка обновления отменена.")ShowAddress();
+        using var stop=new CancellationTokenSource();
+        downloadStop=stop;
+        UpdateActivity.IsEnabled=true;
+        if(manual && Updates.ReadyVersion==null)DisplayTransfer("Проверка обновлений…");
+        var progress=new Progress<DownloadProgress>(p=>{
+            if(downloadStop!=stop || stop.IsCancellationRequested || !sessionRunning)return;
+            DisplayTransfer(p.Caption);
+        });
+        string? message=null;
+        bool failed=false;
         try
         {
-            var source=Updates.Source;
-            bool available=await Task.Run(Updates.Check);
-            if(Updates.Source!=source)return;
-            ShowUpdate(Updates.ReadyVersion);
-            if(!available && manual)Tell("В выбранном источнике нет более новой версии.");
+            downloadWorker=Task.Run(()=>check(stop.Token,progress),stop.Token);
+            bool available=await downloadWorker;
+            if(!available && manual)message="В выбранном источнике нет более новой версии.";
         }
-        catch(Exception ex){if(manual) Tell(ex.Message,true);else Status.Text="Обновление недоступно: "+ex.Message;}
+        catch(OperationCanceledException) when(stop.IsCancellationRequested){}
+        catch(Exception ex){failed=true;message="Обновление недоступно. "+ex.Message;}
+        finally
+        {
+            downloadWorker=null;
+            downloadStop=null;
+            UpdateActivity.Visibility=Visibility.Collapsed;
+            ShowUpdate(Updates.ReadyVersion);
+        }
+        if(!sessionRunning || source!=Updates.Source)return;
+        if(stop.IsCancellationRequested){Status.Text="Загрузка обновления отменена.";return;}
+        if(message==null)return;
+        if(manual)Tell(message,failed);
+        else Status.Text=message;
     }
 }

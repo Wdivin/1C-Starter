@@ -1,5 +1,3 @@
-using System.Net.Http;
-
 namespace Starter;
 
 static class Updates
@@ -18,7 +16,6 @@ static class Updates
     }
     const string Releases = "https://github.com/Wdivin/1C-Starter/releases/";
     const string Index = "https://api.github.com/repos/Wdivin/1C-Starter/releases?per_page=100";
-    static readonly HttpClient Http = new() { Timeout=TimeSpan.FromMinutes(3) };
     static readonly object Sync = new();
     public static string Source
     {
@@ -30,10 +27,11 @@ static class Updates
             if(old!=value)pending=null;
         }
     }
-    sealed record Staged(string Exe,string Source,Version Version);
+    sealed record Staged(string Exe,string Source,Version Version,CancellationToken Token);
     static volatile Staged? pending;
-    public static string? Pending=>pending?.Exe;
-    internal static Version? ReadyVersion=>pending?.Version;
+    static Staged? Ready=>pending is {Token.IsCancellationRequested:false} value?value:null;
+    public static string? Pending=>Ready?.Exe;
+    internal static Version? ReadyVersion=>Ready?.Version;
     public record Release(string Version,string Hash,string Signature);
     internal static Release Verify(string manifest, bool online=false)
     {
@@ -55,29 +53,6 @@ static class Updates
         if(Convert.ToHexString(SHA256.HashData(stream))!=r.Hash || FileVersionInfo.GetVersionInfo(file).FileVersion!=r.Version)
             throw new InvalidDataException("Файл обновления не соответствует подписанной версии.");
     }
-    static void Download(string url,Stream output,long limit)
-    {
-        using var cancel=new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        using var request=new HttpRequestMessage(HttpMethod.Get,url);
-        request.Headers.UserAgent.ParseAdd("1C-Starter/"+Current);
-        using var response=Http.Send(request,HttpCompletionOption.ResponseHeadersRead,cancel.Token);
-        response.EnsureSuccessStatusCode();
-        using var input=response.Content.ReadAsStream(cancel.Token);
-        var buffer=new byte[81920];
-        int n;
-        while((n=input.ReadAsync(buffer.AsMemory(),cancel.Token).AsTask().GetAwaiter().GetResult())>0)
-        {
-            if((limit-=n)<0)throw new InvalidDataException("Превышен размер файла обновления.");
-            output.Write(buffer,0,n);
-        }
-    }
-    static string Text(string url,int limit=16384)
-    {
-        using var data=new MemoryStream();
-        Download(url,data,limit);
-        return Encoding.UTF8.GetString(data.ToArray());
-    }
-
     internal static Version? FindPreview(string index,Version stable)
     {
         using var doc=JsonDocument.Parse(index);
@@ -116,48 +91,69 @@ static class Updates
     }
 
     public static bool Check() => Check(Current);
-    internal static bool Check(Version installed)
+    internal static bool Check(Version installed,CancellationToken token=default,IProgress<DownloadProgress>? progress=null,
+        UpdateTransfer? transfer=null)
     {
+        transfer??=UpdateTransfer.Default;
+        string Text(string url,int limit)
+        {
+            using var data=new MemoryStream();
+            transfer.Download(url,data,limit,token).GetAwaiter().GetResult();
+            return Encoding.UTF8.GetString(data.ToArray());
+        }
         lock(Sync)
         {
+            token.ThrowIfCancellationRequested();
             string source=Source;
             if(source=="")return false;
             bool online=Online(source);
             var (manifest,r)=Fetch(source,Text);
+            token.ThrowIfCancellationRequested();
             var version=Version.Parse(r.Version);
             if(Source!=source)return false;
             if(!Newer(version,installed)){pending=null;return false;}
-            if(pending is { } staged && staged.Source==source && staged.Version==version && File.Exists(staged.Exe))
+            if(Ready is { } staged && staged.Source==source && staged.Version==version && File.Exists(staged.Exe))
             {
                 try {Validate(staged.Exe,r);return true;}
                 catch(InvalidDataException){pending=null;}
             }
+            pending=null;
             string stage=Full(".update");
             Directory.CreateDirectory(stage);
             string exe=Path.Combine(stage,"Starter.exe");
             string temp=Path.Combine(stage,Guid.NewGuid()+".tmp");
             try
             {
-                if(online)
+                const long limit=250_000_000;
+                progress?.Report(new(0,null));
+                using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None,81920,true))
                 {
-                    using var file=File.Open(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-                    Download(Releases+"download/v"+Display(version)+"/Starter.exe",file,250_000_000);
+                    if(online)
+                        transfer.Download(Releases+"download/v"+Display(version)+"/Starter.exe",file,limit,token,progress,true)
+                            .GetAwaiter().GetResult();
+                    else
+                    {
+                        using var input=new FileStream(Path.Combine(Full(source),"Starter.exe"),FileMode.Open,FileAccess.Read,FileShare.Read,81920,true);
+                        UpdateTransfer.Copy(input,file,limit,input.Length,progress,token).GetAwaiter().GetResult();
+                    }
                 }
-                else File.Copy(Path.Combine(Full(source),"Starter.exe"),temp);
+                token.ThrowIfCancellationRequested();
                 Validate(temp,r);
+                token.ThrowIfCancellationRequested();
                 if(Source!=source)return false;
                 File.Move(temp,exe,true);
             }
             finally { File.Delete(temp); }
             Atomic(Path.Combine(stage,"release.json"),manifest);
-            pending=new(exe,source,version);
+            pending=new(exe,source,version,token);
+            token.ThrowIfCancellationRequested();
             if(Source!=source){pending=null;return false;}
             return true;
         }
     }
     public static void OnExit(bool restart=false)
     {
-        if(pending is not {} ready || ready.Source!=Source)return;
+        if(Ready is not {} ready || ready.Source!=Source)return;
         string exe=ready.Exe;
         using var stream=File.OpenRead(exe);
         var manifest=Verify(File.ReadAllText(Path.Combine(Path.GetDirectoryName(exe)!,"release.json")),Online(ready.Source));

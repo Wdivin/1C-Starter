@@ -52,6 +52,8 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--slow-download"]){DownloadChecks.Slow().GetAwaiter().GetResult();return;}
+        if(args is ["--downloads",var folder]){DownloadChecks.Run(folder);return;}
         if(args is ["--web"]){WebChecks.Run();return;}
         if(args is ["--web-clients"]){WebChecks.Clients().GetAwaiter().GetResult();return;}
         if(args is ["--web-browser"]){WebChecks.Browser();return;}
@@ -189,6 +191,7 @@ static class Tests
         ScheduleChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
         WebChecks.Rules();
+        DownloadChecks.Transport().GetAwaiter().GetResult();
         Schedules.TestDirectory=Full("schedule");
         AuditChecks.Run().GetAwaiter().GetResult();
         ProfileChecks.Run().GetAwaiter().GetResult();

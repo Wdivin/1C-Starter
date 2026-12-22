@@ -48,6 +48,7 @@ public partial class Main : Window
         BuildMenus();
         InitTray();
         UpdateReady.Click+=(_,_)=>Run(RestartForUpdate);
+        UpdateActivity.Click+=(_,_)=>CancelDownload();
         Search.TextChanged+=(_,_)=>Refresh();
         Branch.SelectionChanged+=(_,_)=>Refresh();
         Reset.Click+=(_,_)=>Search.Clear();
@@ -57,7 +58,10 @@ public partial class Main : Window
         };
         PreviewKeyDown+=(_,e)=>Run(()=>Shortcut(e));
         Loaded+=(_,_)=>{BeginSession();Bases.Focus();};
-        Closed+=(_,_)=>sessionRunning=false;
+        Closed+=(_,_)=>{
+            sessionRunning=false;
+            if(downloadWorker?.IsCompleted==false)downloadStop?.Cancel();
+        };
         InitChecks();
         InitSchedules();
     }
