@@ -115,7 +115,9 @@ public partial class Main
             var show=Btn("Сведения",()=>detail.Text=change.Details);
             DockPanel.SetDock(show,Dock.Right);
             var line=new DockPanel();
-            line.Children.Add(show);line.Children.Add(kind);line.Children.Add(box);
+            line.Children.Add(show);line.Children.Add(kind);
+            if(change.Item is {IsWeb:true})line.Children.Add(MenuArt.Icon("Веб-публикация")!);
+            line.Children.Add(box);
             line.ToolTip=change.Details;
             line.PreviewMouseLeftButtonDown+=(_,_)=>detail.Text=change.Details;
             panel.Children.Add(line);

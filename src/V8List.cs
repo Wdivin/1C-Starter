@@ -107,7 +107,14 @@ sealed class V8List
                 Blocked.Add(part.Id);
                 continue;
             }
-            var item=ParseBase(part);
+            Base? item;
+            try {item=ParseBase(part);}
+            catch(InvalidDataException ex)
+            {
+                Blocked.Add(part.Id);
+                Warnings.Add($"Пропущено «{part.Name}» — {ex.Message}");
+                continue;
+            }
             if(item==null)
             {
                 Blocked.Add(part.Id);
@@ -136,7 +143,13 @@ sealed class V8List
         var folder=fields.GetValueOrDefault("File","");
         var server=fields.GetValueOrDefault("Srvr","");
         var catalog=fields.GetValueOrDefault("Ref","");
-        if(folder=="" && (server=="" || catalog==""))return null;
+        var web=fields.GetValueOrDefault("ws");
+        if(web!=null)
+        {
+            if(folder!="" || server!="" || catalog!="")throw new InvalidDataException("В одной записи смешаны разные типы подключения.");
+            web=WebPublication.Parse(web).AbsoluteUri;
+        }
+        else if(folder=="" && (server=="" || catalog==""))return null;
         var version=part.Get("Version").TrimEnd('*','.');
         if(version is "" or "8")version=part.Get("DefaultVersion").TrimEnd('*','.');
         if(version is "" or "8")version="8.3";
@@ -145,18 +158,21 @@ sealed class V8List
         if(id==Guid.Empty)
         {
             var seed=part.Name+"\n"+part.Group+"\n"+folder+"\n"+server+"\n"+catalog;
+            if(web!=null)seed+="\n"+WebPublication.Key(web);
             id=new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(seed)).AsSpan(0,16));
         }
         var arch=part.Get("AppArch");
         if(arch=="")arch=part.Get("ClientArchitecture");
-        var b=new Base{Id=id,Name=part.Name,Group=part.Group,Remote=folder=="",Folder=folder,Server=server,Catalog=catalog,
-            Version=version,Client=part.Get("App").ToLowerInvariant() switch{"thinclient"=>"Тонкий клиент","thickclient"=>"Толстый клиент",_=>"Авто"},
+        var b=new Base{Id=id,Name=part.Name,Group=part.Group,Remote=web==null && folder=="",WebUrl=web,Folder=folder,Server=server,Catalog=catalog,
+            Version=version,Client=part.Get("App").ToLowerInvariant() switch{
+                "webclient" when web!=null=>WebPublication.Browser,"thinclient"=>WebPublication.Thin,
+                "thickclient" when web==null=>"Толстый клиент",_=>"Авто"},
             Bits=arch.ToLowerInvariant() switch{"x86_64" or "x64"=>"x64","x86" or "i386"=>"x86",_=>"Авто"}};
         try { b.Validate(); } catch(Exception e) when(e is ArgumentException or IOException or InvalidDataException or NotSupportedException){return null;}
         return b;
     }
 
-    internal static string App(Base b)=>b.Client switch{"Тонкий клиент"=>"ThinClient","Авто"=>"Auto",_=>"ThickClient"};
+    internal static string App(Base b)=>b.Browser?"WebClient":b.Client switch{"Тонкий клиент"=>"ThinClient","Авто"=>"Auto",_=>"ThickClient"};
     static string Quote(string value)=>"\""+value.Replace("\"","\"\"")+"\"";
     static void Clean(string value)
     {
@@ -208,7 +224,8 @@ sealed class V8List
         var part=old==null?Append(item.Name,item.Group,item.Id):sections.Single(p=>p.Id==item.Id);
         if(old==null)
         {
-            part.Set("Connect",item.Remote?$"Srvr={Quote(item.Server)};Ref={Quote(item.Catalog)};":$"File={Quote(Full(item.Folder))};");
+            part.Set("Connect",item.IsWeb?$"ws={Quote(item.WebUrl!)};":
+                item.Remote?$"Srvr={Quote(item.Server)};Ref={Quote(item.Catalog)};":$"File={Quote(Full(item.Folder))};");
             part.Set("WA","1");
         }
         part.Name=item.Name;

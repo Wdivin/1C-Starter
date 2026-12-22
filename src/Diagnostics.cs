@@ -23,7 +23,8 @@ static class Diagnostics
     {
         try
         {
-            if(!b.Remote)
+            if(b.IsWeb)return await WebPublication.Check(b.WebUrl!,token);
+            if(b.IsFile)
                 return await PathProbe.Files.Read(()=>{
                     var path=Path.Combine(Full(b.Folder),"1Cv8.1CD");
                     using var file=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete);
@@ -105,6 +106,7 @@ static class ConfigReader
 
     public static async Task<ConfigInfo> Read(Base b,Accounts accounts,CancellationToken token)
     {
+        b.RequireDirect();
         token.ThrowIfCancellationRequested();
         var dir=Directory.CreateTempSubdirectory("StarterMetadata-").FullName;
         try

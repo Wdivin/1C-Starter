@@ -72,6 +72,19 @@ public class Base
     public string Server { get; set; } = "";
     public string Catalog { get; set; } = "";
     public bool Remote { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? WebUrl {get;set;}
+    internal bool IsWeb=>WebUrl!=null;
+    internal bool IsFile=>!Remote && !IsWeb;
+    internal bool Browser=>IsWeb && Client==WebPublication.Browser;
+    internal bool UseBrowser(bool alternate)=>IsWeb && Browser!=alternate;
+    internal string ActionTitle(bool alternate)=>IsWeb?(UseBrowser(alternate)?WebPublication.Browser:WebPublication.Thin):
+        alternate?"Конфигуратор":"1С:Предприятие";
+    internal string IconTitle=>IsWeb?"Веб-публикация":Remote?"Серверная база":"Файловая база";
+    internal void RequireDirect()
+    {
+        if(IsWeb)throw new InvalidOperationException(WebPublication.Unsupported);
+    }
     public string Version { get; set; } = "8.3";
     public string Platform { get; set; } = "";
     public string Bits { get; set; } = "Авто";
@@ -96,8 +109,8 @@ public class Base
     public List<BackupPlan> BackupPlans { get; set; } = [];
     public Guid? SelectedPlan { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Address => Remote ? Server + "\\" + Catalog : Folder;
-    internal string Key => Remote ? "S:" + Address.Trim() : "F:" + Path.TrimEndingDirectorySeparator(Full(Folder));
+    public string Address => WebUrl??(Remote ? Server + "\\" + Catalog : Folder);
+    internal string Key => IsWeb?WebPublication.Key(WebUrl!):Remote ? "S:" + Address.Trim() : "F:" + Path.TrimEndingDirectorySeparator(Full(Folder));
     internal void Validate()
     {
         if(Group==null || Version==null || Platform==null || Bits==null || Client==null ||
@@ -109,12 +122,17 @@ public class Base
             BackupPlans.Select(p=>p.Id).Distinct().Count()!=BackupPlans.Count)
             throw new InvalidDataException("Повреждены свойства базы или сценарии копирования.");
         if(!Enum.IsDefined(Kind))throw new InvalidDataException("Неизвестное назначение базы.");
-        if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || (Remote ?
+        if(IsWeb)
+        {
+            if(Remote || Folder!="" || Server!="" || Catalog!="")throw new InvalidDataException("Для веб-публикации укажите только её адрес.");
+            _=WebPublication.Parse(WebUrl!);
+        }
+        if (Id == Guid.Empty || string.IsNullOrWhiteSpace(Name) || !IsWeb && (Remote ?
             string.IsNullOrWhiteSpace(Server) || string.IsNullOrWhiteSpace(Catalog) : string.IsNullOrWhiteSpace(Folder)))
             throw new InvalidDataException("Укажите наименование и заполните раздел «Подключение».");
         if (!Regex.IsMatch(Version, @"^8\.(3|5)(\.\d+){0,2}$"))
             throw new InvalidDataException("Укажите ветку 8.3, 8.5 или номер релиза, например 8.5.1.1150.");
-        if (!Remote) _ = Full(Folder);
+        if (IsFile) _ = Full(Folder);
         Launch.Parse(Options);
     }
 }

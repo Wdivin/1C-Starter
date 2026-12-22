@@ -51,6 +51,7 @@ public partial class Main
     async Task BackupDialog(bool restore)
     {
         var b=Clone(Current);
+        b.RequireDirect();
         CheckNotScheduled(b);
         if(checking.Contains(b.Id))throw new InvalidOperationException("Дождитесь завершения чтения конфигурации в карточке базы.");
         if(!restore)
@@ -231,6 +232,7 @@ public partial class Main
     }
     async Task CopyDialog(Base b,Selection? selected)
     {
+        b.RequireDirect();
         CheckNotScheduled(b);
         if(checking.Contains(b.Id))throw new InvalidOperationException("Дождитесь завершения чтения конфигурации в карточке базы.");
         var copy=CopySettings(b,selected);

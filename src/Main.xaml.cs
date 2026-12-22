@@ -21,7 +21,7 @@ record Entry(Base? Item,string Group,int Depth,bool Closed=false,BaseKind Kind=B
     public string Address => Item?.Address??"";
     public string Hint => Item==null ? StarHeader?"Избранные базы":Group : string.Join("\n",new[]{Name,IconTitle,Kind==BaseKind.Unspecified?"":Kind.Title()+" база","1С "+Version,
         (Config+" "+Release).Trim(),Address,Note}.Where(s=>s.Length!=0));
-    public string IconTitle=>StarHeader?"Избранное":Item==null?"Группа":Item.Remote?"Серверная база":"Файловая база";
+    public string IconTitle=>StarHeader?"Избранное":Item?.IconTitle??"Группа";
     public DrawingImage? Icon=>MenuArt.Source(IconTitle);
     public DrawingImage? Star=>Item?.Favorite==true?MenuArt.Source("Избранное"):null;
     public Brush Ink => ColorOf(Item?.Favorite==true ? "#B53A23" : "#202124");
@@ -88,6 +88,7 @@ public partial class Main : Window
     ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;
     void ShowAddress()
     {
+        RefreshCommands?.Invoke();
         if(Multiple)
         {
             Location.Text=$"Выбрано баз: {Picked().Length}";
@@ -98,7 +99,8 @@ public partial class Main : Window
         Location.Text=Selected?.Address??Group;
         Location.ToolTip=Location.Text;
         string role=Bases.SelectedItem is Entry row && row.Kind!=BaseKind.Unspecified?row.Kind.Title()+"   •   ":"";
-        Status.Text=Selected is {} b ? role+(b.PasswordsToEnter==0?"":"Введите пароли: "+LegacyProfile.Roles(b.PasswordsToEnter)+"   •   ")+$"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}   {b.Description}" : "Готово";
+        Status.Text=Selected is {} b ? role+(b.PasswordsToEnter==0?"":"Введите пароли: "+LegacyProfile.Roles(b.PasswordsToEnter)+"   •   ")+
+            (b.IsWeb?$"Веб-публикация   •   {b.ActionTitle(false)}":$"{(b.Remote?"Серверная":"Файловая")}   •   {b.Client}   •   {b.Bits}")+"   "+b.Description : "Готово";
     }
     void Refresh(Guid? select=null,string? key=null,bool pin=false)
     {
@@ -201,7 +203,7 @@ public partial class Main : Window
             if(add || previous?.Group!=b.Group)TreeLayout.Reveal(copy,b.Group);
             Store.Save(copy);
             list=copy;
-            Guard(()=>ApplyScheduleEdits(b));
+            if(!b.IsWeb)Guard(()=>ApplyScheduleEdits(b));
             if(previous!=null && (previous.Config!=b.Config || previous.Release!=b.Release || previous.Key!=b.Key))
                 configs.Forget(b);
             if(add) {tab=0;Search.Clear();Branch.SelectedIndex=0;}
@@ -251,18 +253,27 @@ public partial class Main : Window
     }
     void Open()
     {
-        if (Selected!=null) Start(Current.OpenDesigner);
+        if (Selected!=null) Start(!Current.IsWeb && Current.OpenDesigner);
         else if(Bases.SelectedItem is Entry row)ToggleGroup(row);
     }
-    void Start(bool designer)
+    void Start(bool alternate)
     {
-        var b=Current;
-        StartBase(b,designer);
+        StartBase(Current,alternate);
     }
-    void StartBase(Base b,bool designer)
+    void StartBase(Base b,bool alternate)
     {
+        if(b.UseBrowser(alternate))
+        {
+            Guard(async()=>{
+                if(preparing || busy)throw new InvalidOperationException("Дождитесь завершения текущей операции.");
+                var request=WebPublication.Open(b.WebUrl!);
+                await Work("Открытие публикации…",()=>Task.Run(()=>{Process.Start(request)?.Dispose();}));
+                AfterStart(b,"Браузер");
+            });
+            return;
+        }
         var login=Credentials(b);
-        PrepareStart(b,()=>Launch.Build(b,login,designer));
+        PrepareStart(b,()=>Launch.Build(b,login,!b.IsWeb && alternate));
     }
     bool preparing;
     void PrepareStart(Base b,Func<ProcessStartInfo> build,Action? before=null)=>Guard(async()=>{
@@ -367,6 +378,7 @@ public partial class Main : Window
         else return;
         e.Handled=true;
     }
+    event Action? RefreshCommands;
     void BuildMenus()
     {
         MenuItem Menu(string title)
@@ -384,8 +396,16 @@ public partial class Main : Window
         Bases.ContextMenu=context;
         foreach (var p in new ItemsControl[]{bases,context})
         {
-            Link(p,"1С:Предприятие",()=>Start(false),"Enter");
-            Link(p,"Конфигуратор",()=>Start(true),"Ctrl+Enter");
+            void LaunchItem(bool alternate)
+            {
+                var item=AddAction(p,alternate?"Конфигуратор":"1С:Предприятие",()=>Start(alternate),alternate?"Ctrl+Enter":"Enter");
+                RefreshCommands+=()=>{
+                    string title=Selected?.ActionTitle(alternate)??(alternate?"Конфигуратор":"1С:Предприятие");
+                    if(item.Header as string!=title){item.Header=title;item.Icon=MenuArt.Icon(title);}
+                };
+            }
+            LaunchItem(false);
+            LaunchItem(true);
             Link(p,"Выбрать пользователя…",()=>ChooseUser(Current),"Ctrl+U");
             var once=CommandItem("Разовый запуск");
             Link(once,"Другой пользователь…",()=>LaunchOnce(true),"Shift+Enter");
@@ -400,7 +420,8 @@ public partial class Main : Window
             Bases.SelectionChanged+=(_,_)=>order.IsEnabled=TreeRow is {Item:not null};
             var move=AddAction(p,"Переместить в группу…",MovePicked,"Ctrl+G");
             Bases.SelectionChanged+=(_,_)=>move.IsEnabled=Selected!=null;
-            Link(p,"Открыть каталог",()=>Explorer(Current.Remote?throw new InvalidOperationException("Выбрана серверная база."):Full(Current.Folder)));
+            var folder=AddAction(p,"Открыть каталог",()=>Explorer(Current.IsFile?Full(Current.Folder):throw new InvalidOperationException("Выберите файловую базу.")));
+            RefreshCommands+=()=>folder.IsEnabled=Selected is {IsFile:true};
             Link(p,"Убрать из списка…",Remove,"Del");
             p.Items.Add(new Separator());
             var cache=CommandItem("Очистить кеш");
@@ -409,12 +430,13 @@ public partial class Main : Window
             Link(cache,"Оба…",()=>QuickCache(true,true));
             Link(cache,"Выборочная очистка…",ClearCache);
             p.Items.Add(cache);
-            Link(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
-            Link(p,"История и восстановление…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
-            Link(p,"Создать копию базы…",()=>Guard(()=>CopyDialog(Current,null)));
+            var backup=AddAction(p,"Резервное копирование…",()=>Guard(()=>BackupDialog(false)),"Ctrl+Shift+F5");
+            var restore=AddAction(p,"История и восстановление…",()=>Guard(()=>BackupDialog(true)),"Ctrl+Shift+F7");
+            var copy=AddAction(p,"Создать копию базы…",()=>Guard(()=>CopyDialog(Current,null)));
+            RefreshCommands+=()=>backup.IsEnabled=restore.IsEnabled=copy.IsEnabled=Selected is {IsWeb:false};
             var integrity=CommandItem("Проверить целостность…");
             integrity.IsEnabled=false;
-            Bases.SelectionChanged+=(_,_)=>integrity.IsEnabled=Selected is {Remote:false};
+            RefreshCommands+=()=>integrity.IsEnabled=Selected is {IsFile:true};
             integrity.Click+=(_,_)=>Guard(IntegrityDialog);
             p.Items.Add(integrity);
             p.Items.Add(new Separator());
@@ -474,7 +496,17 @@ public partial class Main : Window
             var b=Btn("",action);
             var image=MenuArt.Icon(title)!;
             image.Margin=new Thickness(3,1,4,1);
-            b.Content=Row(image,Label(text));
+            var caption=Label(text);
+            b.Content=Row(image,caption);
+            if(title is "1С:Предприятие" or "Конфигуратор")
+                RefreshCommands+=()=>{
+                    string current=Selected?.ActionTitle(title=="Конфигуратор")??title;
+                    if(caption.Text==current)return;
+                    caption.Text=current;
+                    image.Source=MenuArt.Source(current);
+                };
+            if(title is "Резервное копирование…" or "История и восстановление…")
+                RefreshCommands+=()=>b.IsEnabled=Selected is {IsWeb:false};
             b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(4,3,4,3);
             Side.Children.Add(b);
             if(!batch)singleActions.Add(b);

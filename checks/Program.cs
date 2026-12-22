@@ -52,6 +52,9 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--web"]){WebChecks.Run();return;}
+        if(args is ["--web-clients"]){WebChecks.Clients().GetAwaiter().GetResult();return;}
+        if(args is ["--web-browser"]){WebChecks.Browser();return;}
         if(args is ["--channels",var manifestFilePath]){ChannelChecks.Channels(manifestFilePath);return;}
         if(args is ["--confirm-test",var trialRoot]){ChannelChecks.Confirm(trialRoot);return;}
         if(args is ["--channel-trial",var originalExe,var upgradeExe,var signedManifest]){ChannelChecks.Trial(originalExe,upgradeExe,signedManifest);return;}
@@ -185,6 +188,7 @@ static class Tests
         ArchiveChecks.Run().GetAwaiter().GetResult();
         ScheduleChecks.Run().GetAwaiter().GetResult();
         ExchangeChecks.Run();
+        WebChecks.Rules();
         Schedules.TestDirectory=Full("schedule");
         AuditChecks.Run().GetAwaiter().GetResult();
         ProfileChecks.Run().GetAwaiter().GetResult();

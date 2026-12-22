@@ -20,7 +20,7 @@ sealed class Exchange
     readonly LegacyData? legacy;
 
     static bool Same(Base x,Base y)=>string.Equals(x.Key,y.Key,StringComparison.OrdinalIgnoreCase);
-    static string Details(Base b)=>$"{b.Name} · {(b.Group==""?"Корень":b.Group)} · {b.Version} · {b.Client} · {b.Bits}\n{b.Address}";
+    static string Details(Base b)=>$"{b.Name} · {(b.Group==""?"Корень":b.Group)} · {b.Version} · {(b.IsWeb?b.ActionTitle(false):b.Client)} · {b.Bits}\n{b.Address}";
 
     public Exchange(Library list,V8List file,bool outgoing=false,bool shared=false,LegacyData? settings=null)
     {
@@ -70,7 +70,7 @@ sealed class Exchange
             {Conflict("Имя уже используется другим профилем в 1С. Задайте уникальное имя.");continue;}
             var kind=old==null?(separate?ExchangeKind.Profile:ExchangeKind.Add):ExchangeKind.Update;
             string detail=old==null?Details(b):"Сейчас: "+Details(old)+"\nПосле: "+Details(b);
-            if(export && !b.Remote)detail+="\nПуть для 1С: "+b.Location();
+            if(export && b.IsFile)detail+="\nПуть для 1С: "+b.Location();
             if(separate)detail+="\nТот же адрес, другой ID — добавится отдельный профиль.";
             if(!export)
             {

@@ -149,15 +149,15 @@ public partial class Main
                 };
                 var fullName=(b.Group.Length>0?b.Group+"  /  ":"")+b.Name;
                 var label=marker+(repeated.Contains(b.Name)?fullName:b.Name);
-                var item=new Forms.ToolStripMenuItem(label.Replace("&","&&"),TrayPicture(b.Remote?"Серверная база":"Файловая база")){
+                var item=new Forms.ToolStripMenuItem(label.Replace("&","&&"),TrayPicture(b.IconTitle)){
                     Tag=b.Id,ToolTipText=fullName+"\n"+b.Address};
-                void StartFromTray(bool designer)
+                void StartFromTray(bool alternate)
                 {
-                    if(b.Cipher!=null && vault.Locked) ShowFromTray();
-                    StartBase(b,designer);
+                    if(!b.UseBrowser(alternate) && b.Cipher!=null && vault.Locked) ShowFromTray();
+                    StartBase(b,alternate);
                 }
-                item.DropDownItems.Add("1С:Предприятие",TrayPicture("1С:Предприятие"),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(false))));
-                item.DropDownItems.Add("Конфигуратор",TrayPicture("Конфигуратор"),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(true))));
+                item.DropDownItems.Add(b.ActionTitle(false),TrayPicture(b.ActionTitle(false)),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(false))));
+                item.DropDownItems.Add(b.ActionTitle(true),TrayPicture(b.ActionTitle(true)),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>StartFromTray(true))));
                 if(b.Cipher!=null)
                     item.DropDownItems.Add("Выбрать пользователя…",TrayPicture("Выбрать пользователя…"),(_,_)=>Dispatcher.InvokeAsync(()=>Run(()=>{
                         ShowFromTray();

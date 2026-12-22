@@ -172,7 +172,7 @@ public partial class Main
             if(!Regex.IsMatch(requested,@"^8\.(3|5)(\.\d+){0,2}$"))throw new InvalidDataException("Укажите версию 8.3 или 8.5 либо её релиз.");
             if(!catalog.IsCompleted)throw new InvalidOperationException("Ещё идёт поиск платформ. Повторите через несколько секунд.");
             var installed=catalog.GetAwaiter().GetResult().Clients;
-            int unavailable=targets.Count(b=>{var test=Clone(b);test.Version=requested;return !Platform.Matching(test,installed).Any();});
+            int unavailable=targets.Count(b=>{var test=Clone(b);test.Version=requested;return !Platform.Matching(test,installed).Any(p=>!b.IsWeb || p.Thin);});
             if(unavailable>0 && !Ask($"Нет подходящей установки на этом компьютере для {unavailable} баз. Сохранить назначение {requested}?"))
                 throw new OperationCanceledException();
             ApplyBatch(targets,(_,b)=>AssignVersion(b,requested,clear));

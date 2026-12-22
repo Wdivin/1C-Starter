@@ -16,7 +16,7 @@ sealed record FileSummary(string Size,string Modified,bool Missing=false,string 
     internal static FileSummary Unavailable(string reason)=>new("Недоступно","Недоступно",false,reason);
     public static FileSummary Read(Base item)
     {
-        if(item.Remote)return new("—","—");
+        if(!item.IsFile)return new("—","—");
         try
         {
             var path=Full(item.Folder);
@@ -56,7 +56,7 @@ sealed class FileDetails(Base? item) : INotifyPropertyChanged
     {
         if(value!=null)return value;
         if(item==null)return value=new("","");
-        if(item.Remote)return value=new("—","—");
+        if(!item.IsFile)return value=new("—","—");
         value=new("…","…");
         _=Load(item);
         return value;
@@ -114,6 +114,7 @@ public partial class Main
         var card=new DialogWindow("Карточка базы",this){Width=670,MinWidth=460,MinHeight=300,
             SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-20};
         var rows=Stack();
+        if(b.IsWeb)card.Tag="Веб-публикации";
         var fields=new List<(string,TextBlock)>();
         TextBlock Add(string label,string value="…")
         {
@@ -125,19 +126,22 @@ public partial class Main
         rows.Children.Add(Header(b.Name));
         Add("Назначение",kind.Title()+(kind!=b.Kind?" · совпадает с адресом рабочей базы":""));
         Add("Группа",b.Group==""?"Корень списка":b.Group);
-        Add(b.Remote?"Сервер и база":"Каталог",b.Location());
+        Add(b.IsWeb?"Веб-публикация":b.Remote?"Сервер и база":"Каталог",b.Location());
         Add("Идентификатор",b.Id.ToString());
         using var cancel=CancellationTokenSource.CreateLinkedTokenSource(stopChecks.Token);
-        var status=Add("Подключение",b.Remote?"Проверка порта без входа в 1С":"…");
-        var test=Btn("Проверить",()=>Guard(async()=>{
+        var status=Add("Подключение",b.IsWeb?"Проверка адреса без входа в 1С":b.Remote?"Проверка порта без входа в 1С":"…");
+        var test=new Button{Content="Проверить"};
+        test.Click+=(_,_)=>Guard(async()=>{
+            test.IsEnabled=false;
             status.Text="Проверка…";
-            status.Text=await Diagnostics.Connection(b,cancel.Token);
-        }));
+            try {status.Text=await Diagnostics.Connection(b,cancel.Token);}
+            finally {test.IsEnabled=true;}
+        });
         var connectionRow=(DockPanel)status.Parent;
         DockPanel.SetDock(test,Dock.Right);
         connectionRow.Children.Insert(1,test);
-        var size=b.Remote?null:Add("Размер 1Cv8.1CD");
-        var modified=b.Remote?null:Add("Дата изменения");
+        var size=b.IsFile?Add("Размер 1Cv8.1CD"):null;
+        var modified=b.IsFile?Add("Дата изменения"):null;
         rows.Children.Add(Header("Основная конфигурация"));
         string original=(b.Config+" "+b.Release).Trim();
         var detected=Add("Имя и релиз");
@@ -153,7 +157,8 @@ public partial class Main
         });
         var options=new WrapPanel();
         foreach(var control in new UIElement[]{update,reset,autoCheck})options.Children.Add(control);
-        rows.Children.Add(options);
+        if(!b.IsWeb)rows.Children.Add(options);
+        else ((FrameworkElement)checkedAt.Parent).Visibility=Visibility.Collapsed;
         void ShowCheck(Guid id)
         {
             if(id!=b.Id)return;
@@ -184,15 +189,17 @@ public partial class Main
         ShowCheck(b.Id);
         CheckChanged+=ShowCheck;
         rows.Children.Add(Header("Запуск"));
-        var mode=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
+        var mode=b.IsWeb?Combo([WebPublication.Thin,WebPublication.Browser],b.ActionTitle(false)):
+            Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
         rows.Children.Add(Field("Режим",mode));
-        Add("В свойствах",$"{b.Version} · {b.Bits} · {b.Client}");
+        Add("В свойствах",b.IsWeb?b.ActionTitle(false):$"{b.Version} · {b.Bits} · {b.Client}");
         var client=Add("Будет запущен");
         var exe=Add("Файл");
         var reason=Add("Выбор версии");
         rows.Children.Add(Header("История"));
         Add("Последний запуск",b.LastUsed?.ToString("dd.MM.yyyy HH:mm")??"Нет данных");
         var backup=Add("Успешная копия");
+        if(b.IsWeb)((FrameworkElement)backup.Parent).Visibility=Visibility.Collapsed;
         var copy=Btn("Скопировать",()=>Clipboard.SetText(b.Name+"\n"+string.Join("\n",fields.Select(x=>x.Item1+": "+x.Item2.Text))));
         var close=Btn("Закрыть",card.Close);
         close.IsCancel=true;
@@ -204,6 +211,14 @@ public partial class Main
         async Task ResolveClient()
         {
             int token=++request;
+            ((FrameworkElement)exe.Parent).Visibility=b.IsWeb && mode.SelectedIndex==1?Visibility.Collapsed:Visibility.Visible;
+            if(b.IsWeb && mode.SelectedIndex==1)
+            {
+                client.Text="Браузер по умолчанию";
+                exe.Text="—";
+                reason.Text="Платформа не требуется";
+                return;
+            }
             bool designer=mode.SelectedIndex==1;
             client.Text=exe.Text=reason.Text="…";
             ClientInfo info;
@@ -215,8 +230,9 @@ public partial class Main
         mode.SelectionChanged+=(_,_)=>Guard(ResolveClient);
         card.Loaded+=(_,_)=>{
             Guard(ResolveClient);
-            if(!b.Remote)Guard(async()=>status.Text=await Diagnostics.Connection(b,cancel.Token));
-            if(!b.Remote)Guard(async()=>{
+            if(b.IsWeb)return;
+            if(b.IsFile)Guard(async()=>status.Text=await Diagnostics.Connection(b,cancel.Token));
+            if(b.IsFile)Guard(async()=>{
                 FileSummary stats;
                 try {stats=await PathProbe.Files.Read(()=>FileSummary.Read(b),5000);}
                 catch(TimeoutException e){stats=FileSummary.Unavailable(e.Message);}

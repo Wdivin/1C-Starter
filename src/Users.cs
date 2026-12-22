@@ -14,6 +14,13 @@ sealed class UserEditor
     bool filling;
 
     public FrameworkElement View {get;}
+    readonly StackPanel direct=Stack();
+    readonly TextBlock webNote=Label("Данные входа используются только тонким клиентом. В браузере войдите на странице публикации.");
+    internal void SetWeb(bool web)
+    {
+        direct.Visibility=web?Visibility.Collapsed:Visibility.Visible;
+        webNote.Visibility=web?Visibility.Visible:Visibility.Collapsed;
+    }
 
     public UserEditor(Base b,Accounts accounts)
     {
@@ -47,11 +54,15 @@ sealed class UserEditor
         string[] sections=["1С:Предприятие","Конфигуратор","Хранилище конфигурации"];
         for(int i=0;i<3;i++)
         {
-            panel.Children.Add(Header(sections[i]));
-            if(i==2)panel.Children.Add(Field("Путь для всех",repository,Browse(repository)));
-            panel.Children.Add(Field("Пользователь",users[i]));
-            panel.Children.Add(Field("Пароль",passwords[i]));
+            var section=i==0?panel:direct;
+            section.Children.Add(Header(sections[i]));
+            if(i==2)section.Children.Add(Field("Путь для всех",repository,Browse(repository)));
+            section.Children.Add(Field("Пользователь",users[i]));
+            section.Children.Add(Field("Пароль",passwords[i]));
         }
+        panel.Children.Add(direct);
+        panel.Children.Add(webNote);
+        SetWeb(b.IsWeb);
         View=panel;
         picker.SelectionChanged+=(_,_)=>{
             if(filling || picker.SelectedIndex<0)return;
@@ -159,7 +170,9 @@ public partial class Main
 
     internal static (int Index,bool Designer,bool Remember,bool Manage) SelectUser(Base b,List<UserProfile> profiles)
     {
-        var mode=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
+        var mode=b.IsWeb?Combo([WebPublication.Thin],WebPublication.Thin):
+            Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
+        mode.IsEnabled=!b.IsWeb;
         var choices=new ListBox{MinHeight=65,MaxHeight=275};
         var remember=Check("Сделать основным для следующих запусков");
         void Update()

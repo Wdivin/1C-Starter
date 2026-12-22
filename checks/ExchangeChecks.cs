@@ -79,7 +79,8 @@ static class ExchangeChecks
         Check(input.Rows.Single(c=>c.Item?.Id==other).Kind==ExchangeKind.Profile && input.Rows.Single(c=>c.Item?.Id==id).Kind==ExchangeKind.Update,"profile collision and update");
         Library merged=input.ImportInto(start,input.Rows.Where(x=>x.Enabled).ToArray(),false,vault,_=>throw new Exception());
         var kept=merged.Bases.Single(x=>x.Id==id);
-        Check(merged.Bases.Count==4 && merged.Bases.Any(x=>x.Id==local.Id) && kept.Name=="Учёт" && kept.Favorite &&
+        Check(merged.Bases.Count==5 && merged.Bases.Single(x=>x.IsWeb).WebUrl=="http://example.invalid/" &&
+            merged.Bases.Any(x=>x.Id==local.Id) && kept.Name=="Учёт" && kept.Favorite &&
             kept.Kind==BaseKind.Production && kept.Options==current.Options && kept.BackupPlans.Count==1 &&
             vault.Open(kept).Enterprise.Password=="kept_password" && merged.Groups.Contains("Резерв"),"merge retains protection, favorites, encrypted login, groups and local-only entries");
         Check(!new Exchange(merged,doc).Rows.Any(r=>r.Enabled),"second import is idempotent");
@@ -104,7 +105,7 @@ static class ExchangeChecks
             !written.Contains("kept") && !written.Contains("private_option") && written.Contains("[Мой профиль]") &&
             written.Contains(Full(local.Folder)) && written.Contains("External=1"),"atomic export with exact backup, unknown fields and no Starter secrets");
         var reopened=V8List.Open(file);
-        Check(reopened.Bases.Count==4 && reopened.Groups.Contains(@"Local\Копии") && reopened.Bases.Single(b=>b.Id==local.Id).Bits=="x86","reopen exported V8I");
+        Check(reopened.Bases.Count==5 && reopened.Groups.Contains(@"Local\Копии") && reopened.Bases.Single(b=>b.Id==local.Id).Bits=="x86","reopen exported V8I");
         var stale=V8List.Open(file,true);
         File.AppendAllText(file,"\n; concurrent change");
         try {stale.Write([],["New"]);throw new Exception("stale write");}catch(IOException){}
@@ -151,9 +152,9 @@ static class ExchangeChecks
             using(var entry=zip.CreateEntry("extras.json").Open())JsonSerializer.Serialize(entry,profiles);
         }
         var archive=LegacyData.Read(zipPath);
-        Check(archive.Embedded?.Bases.Count==3 && archive.Profiles.ContainsKey(other),"2.0 ZIP snapshot without extracting files");
+        Check(archive.Embedded?.Bases.Count==4 && archive.Profiles.ContainsKey(other),"2.0 ZIP snapshot without extracting files");
         string oldSnapshot=Path.Combine(dir,"old.v8sx");
         File.Copy(zipPath,oldSnapshot);
-        Check(V8List.Open(oldSnapshot).Bases.Count==3,"1.4 v8sx as read-only address source");
+        Check(V8List.Open(oldSnapshot).Bases.Count==4,"1.4 v8sx as read-only address source");
     }
 }

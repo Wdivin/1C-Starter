@@ -30,10 +30,13 @@ static class Launch
     }
     public static string Resolve(Base b,bool designer)
     {
+        if(designer)b.RequireDirect();
         string path;
         if (b.Platform != "")
         {
             path = Full(b.Platform);
+            if(b.IsWeb && !Path.GetFileName(path).Equals("1cv8c.exe",StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Для веб-публикации выберите тонкий клиент 1cv8c.exe или очистите поле «Исполняемый файл».");
             if (designer && Path.GetFileName(path).Equals("1cv8c.exe",StringComparison.OrdinalIgnoreCase))
                 path = Path.Combine(Path.GetDirectoryName(path)!,"1cv8.exe");
         }
@@ -51,11 +54,12 @@ static class Launch
     public static ProcessStartInfo Build(Base b, Accounts a, bool designer, string? operation=null, string? file=null, string? log=null)
     {
         b.Validate();
-        if (!b.Remote && !File.Exists(Path.Combine(Full(b.Folder),"1Cv8.1CD")))
+        if(designer || operation!=null)b.RequireDirect();
+        if (b.IsFile && !File.Exists(Path.Combine(Full(b.Folder),"1Cv8.1CD")))
             throw new MissingBaseFile(b);
         var info = new ProcessStartInfo(Resolve(b,designer)){ UseShellExecute=false, WorkingDirectory=Root };
         void Add(params string[] args) { foreach (var x in args) info.ArgumentList.Add(x); }
-        Add(designer?"DESIGNER":"ENTERPRISE", b.Remote?"/S":"/F", b.Remote ? b.Address : Full(b.Folder));
+        Add(designer?"DESIGNER":"ENTERPRISE", b.IsWeb?"/WS":b.Remote?"/S":"/F", b.Location());
         var login = designer?a.Designer:a.Enterprise;
         if (b.WindowsAuth) Add("/WA+");
         else if (login.Name!="")
@@ -76,9 +80,9 @@ static class Launch
         }
         if (!designer)
         {
-            if (b.Client=="Толстый клиент (ОП)") Add("/RunModeOrdinaryApplication");
-            if (b.Client=="Толстый клиент (УП)") Add("/RunModeManagedApplication");
-            if (b.Processing!="") Add("/Execute",Full(b.Processing));
+            if (!b.IsWeb && b.Client=="Толстый клиент (ОП)") Add("/RunModeOrdinaryApplication");
+            if (!b.IsWeb && b.Client=="Толстый клиент (УП)") Add("/RunModeManagedApplication");
+            if (!b.IsWeb && b.Processing!="") Add("/Execute",Full(b.Processing));
         }
         var options=CheckedOptions(b.Options);
         Add(options);
@@ -88,6 +92,8 @@ static class Launch
     internal static string[] CheckedOptions(string text)
     {
         var options=Parse(text);
+        if(options.Any(x=>Regex.IsMatch(x,@"^[-/]WS",RegexOptions.IgnoreCase)))
+            throw new InvalidDataException("Адрес веб-публикации задайте в разделе «Подключение». Уберите ключи /WS из дополнительных параметров.");
         if(options.Any(x=>Regex.IsMatch(x,@"^[-/](UpdateDBCfg|LoadConfigFromFiles|LoadDBCfg|LoadExternalDataProcessorOrReportFromFiles|DeleteCfg|ConfigurationRepository|CreateInfoBase|RunEnterpriseInBatchMode|RestoreIB|LoadCfg)",RegexOptions.IgnoreCase)))
             throw new InvalidDataException("В дополнительных параметрах есть команда изменения базы или хранилища. Уберите её в F2 → Сведения. Для загрузки используйте «История и восстановление».");
         return options;

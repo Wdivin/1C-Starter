@@ -6,7 +6,9 @@ public partial class Main
     {
         var original=Current;
         var b=Clone(original);
-        var mode=Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
+        var mode=b.IsWeb?Combo([WebPublication.Thin],WebPublication.Thin):
+            Combo(["1С:Предприятие","Конфигуратор"],b.OpenDesigner?"Конфигуратор":"1С:Предприятие");
+        mode.IsEnabled=!b.IsWeb;
         var bits=Combo(["Авто","x64","x86"],b.Bits);
         var version=new VersionPicker(b.Version,bits);
         var client=Combo(["Авто","Тонкий клиент","Толстый клиент","Толстый клиент (ОП)","Толстый клиент (УП)"],b.Client);
@@ -24,6 +26,11 @@ public partial class Main
             Field("Клиент",client),Field("Доп. параметры",options,Btn("…",()=>Parameters.Edit(options),"Конструктор параметров")),
             Field("Обработка",epf,Browse(epf,"Обработки и отчёты|*.epf;*.erf")),admin);
         if(loginOnly)extra.Visibility=Visibility.Collapsed;
+        if(b.IsWeb)
+        {
+            client.SelectedItem=WebPublication.Thin;
+            ((FrameworkElement)client.Parent).Visibility=((FrameworkElement)epf.Parent).Visibility=Visibility.Collapsed;
+        }
         void Toggle()
         {
             login.Visibility=auth.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;

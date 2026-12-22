@@ -20,6 +20,7 @@ public sealed class BackupPlan
         ?? b.BackupPlans.FirstOrDefault() ?? Default(b);
     internal void Validate(Base b)
     {
+        if(b.IsWeb)throw new InvalidDataException(WebPublication.Unsupported);
         if(Id==Guid.Empty || string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(Template))
             throw new InvalidDataException("Заполните название сценария и шаблон.");
         if(Format is not ("DT" or "CF") && !IsArchive(Format))

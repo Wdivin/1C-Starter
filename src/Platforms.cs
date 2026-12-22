@@ -19,7 +19,8 @@ record Platform(Version Release,string Bits,string Bin)
 
     public static (Platform Platform,string Path) SelectClient(Base b,List<Platform> all,bool designer)
     {
-        bool thin=!designer && b.Client=="Тонкий клиент";
+        if(designer)b.RequireDirect();
+        bool thin=!designer && (b.IsWeb || b.Client=="Тонкий клиент");
         bool auto=!designer && b.Client=="Авто";
         _=Choose(b,all);
         var candidates=Matching(b,all);

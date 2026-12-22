@@ -45,10 +45,13 @@ record ScheduledJob(Guid BaseId,Guid PlanId,string Binding,ScheduleRule Rule,byt
             Settings=Fingerprint(b,p),Tool=tool,Windows=!BackupPlan.IsArchive(p.Format) && b.WindowsAuth,
             Profile=BackupPlan.IsArchive(p.Format)?null:b.Cipher
         }));
-    public bool Matches(Base b,BackupPlan p)=>BaseId==b.Id && PlanId==p.Id && (p.Format=="ZIP" || Tool!=null)
+    public bool Matches(Base b,BackupPlan p)=>!b.IsWeb && BaseId==b.Id && PlanId==p.Id && (p.Format=="ZIP" || Tool!=null)
         && Binding==ApprovalKey(b,p,Tool);
-    public static ScheduledJob Create(Base b,BackupPlan plan,ScheduleRule rule)=>
-        Approved(b,plan,rule,plan.Format=="ZIP"?null:ToolApproval.Capture(b,plan.Format));
+    public static ScheduledJob Create(Base b,BackupPlan plan,ScheduleRule rule)
+    {
+        b.RequireDirect();
+        return Approved(b,plan,rule,plan.Format=="ZIP"?null:ToolApproval.Capture(b,plan.Format));
+    }
     static ScheduledJob Approved(Base b,BackupPlan p,ScheduleRule rule,ToolApproval? tool)=>
         new(b.Id,p.Id,ApprovalKey(b,p,tool),rule,Tool:tool);
     byte[] Entropy(Base b)=>SHA256.HashData(Encoding.UTF8.GetBytes(Schedules.Instance+Binding+b.Cipher));

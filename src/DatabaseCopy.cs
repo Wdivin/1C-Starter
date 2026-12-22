@@ -4,6 +4,7 @@ static partial class Backup
 {
     public static Base NewBase(Base original,string name,string folder,string group)
     {
+        original.RequireDirect();
         var copy=new Base
         {
             Name=name.Trim(),Folder=folder.Trim(),Group=group.Trim().Trim('\\'),Version=original.Version,
@@ -24,7 +25,7 @@ static partial class Backup
 
     public static async Task CreateEmpty(Base item,IProgress<BackupStep>? progress=null)
     {
-        if(item.Remote)throw new InvalidOperationException("Для создания копии выберите файловую базу.");
+        if(!item.IsFile)throw new InvalidOperationException("Для создания копии выберите файловую базу.");
         string dir=Full(item.Folder);
         if(dir.IndexOfAny([';','"','\n','\r'])>=0 || Directory.EnumerateFileSystemEntries(dir).Any())
             throw new IOException("Требуется пустая папка для создания базы.");
@@ -42,7 +43,8 @@ static partial class Backup
     // A null input means a fresh DT from the selected base. Never restore to the source.
     public static async Task CreateCopy(Base original,Accounts login,Base target,string? input,IProgress<BackupStep>? progress=null)
     {
-        if(target.Remote || target.Id==original.Id)throw new InvalidOperationException("Нужна отдельная файловая база.");
+        original.RequireDirect();
+        if(!target.IsFile || target.Id==original.Id)throw new InvalidOperationException("Нужна отдельная файловая база.");
         NewBase(original,target.Name,target.Folder,target.Group);
         if(input==null)
         {

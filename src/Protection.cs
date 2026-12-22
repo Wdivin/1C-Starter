@@ -25,7 +25,7 @@ static class Protection
     public static BaseKind Effective(this Base b,HashSet<string> keys)=>
         b.Kind==BaseKind.Production || (keys.Count>0 && keys.Contains(b.Key)) ? BaseKind.Production:b.Kind;
 
-    public static string Location(this Base b)=>b.Remote?b.Address:Full(b.Folder);
+    public static string Location(this Base b)=>b.IsFile?Full(b.Folder):b.Address;
 
     public static List<string> Changes(Library before,Library after)
     {

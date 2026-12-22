@@ -36,6 +36,7 @@ sealed class LegacyProfile
             changed=true;
         }
         Fill(accounts.Enterprise,Enterprise,PasswordHint.Enterprise);
+        if(b.IsWeb){if(changed)vault.Seal(b,accounts);return;}
         Fill(accounts.Designer,Designer,PasswordHint.Designer);
         if(b.Repository=="" && accounts.Repository.Name=="" && accounts.Repository.Password=="")b.Repository=StorageDir;
         if(StorageDir!="" && b.Repository.Equals(StorageDir,StringComparison.OrdinalIgnoreCase))
@@ -48,26 +49,28 @@ sealed class LegacyProfile
         b.Favorite|=Favorite;
         if(b.LastUsed==null || Last>b.LastUsed)b.LastUsed=Last;
         if(b.Description=="")b.Description=Note;
-        if(b.Repository=="" && b.Cipher==null)b.Repository=StorageDir;
+        if(!b.IsWeb && b.Repository=="" && b.Cipher==null)b.Repository=StorageDir;
         if(b.Bits=="Авто" && Bits!="")b.Bits=Bits;
-        if(b.Client=="Авто" && Client!="")b.Client=Client;
-        b.OpenDesigner|=DesignerDefault;
+        if(!b.IsWeb && b.Client=="Авто" && Client!="")b.Client=Client;
+        if(!b.IsWeb)b.OpenDesigner|=DesignerDefault;
         if(b.Cipher==null)b.WindowsAuth|=Windows;
         if(b.Release=="")b.Release=Version;
-        if(b.Processing=="")b.Processing=Epf;
-        if(b.Platform=="" && Regex.IsMatch(Exe,@"(?i)(^|[\\/])1cv8c?\.exe$"))b.Platform=Exe;
+        if(!b.IsWeb && b.Processing=="")b.Processing=Epf;
+        if(b.Platform=="" && Regex.IsMatch(Exe,@"(?i)(^|[\\/])1cv8c?\.exe$") &&
+            (!b.IsWeb || Path.GetFileName(Exe).Equals("1cv8c.exe",StringComparison.OrdinalIgnoreCase)))b.Platform=Exe;
         var argsText=Options==""?standardOptions:Options;
         if(b.Options=="" && argsText!="")
         {
             try
             {
                 var args=Launch.Parse(argsText);
-                if(args.Any(x=>Regex.IsMatch(x,@"(?i)^[-/](N|WA|ConfigurationRepository|Execute|Dump|Load|Restore|IBConnectionString|UpdateDBCfg|CreateInfoBase)")))
+                if(args.Any(x=>Regex.IsMatch(x,@"(?i)^[-/](N|WA|WS|ConfigurationRepository|Execute|Dump|Load|Restore|IBConnectionString|UpdateDBCfg|CreateInfoBase)")))
                     throw new InvalidDataException();
                 b.Options=argsText;
             }
             catch(InvalidDataException){skipped.Add("Параметры запуска требуют ручного переноса");}
         }
+        if(b.IsWeb)return;
         if(b.BackupDir=="Backups" && Folder!="")b.BackupDir=Folder;
         if(b.Prefix=="")b.Prefix=Prefix;
         foreach(var script in scripts)

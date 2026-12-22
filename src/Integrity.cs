@@ -7,7 +7,7 @@ sealed record IntegrityTarget(string Database,string Tool,string Version)
 {
     internal static IntegrityTarget Resolve(Base b)
     {
-        if(b.Remote)throw new InvalidOperationException("Проверка доступна только для файловых баз.");
+        if(!b.IsFile)throw new InvalidOperationException("Проверка доступна только для файловых баз.");
         b.Validate();
         string client=Launch.Resolve(b,false);
         string tool=Path.Combine(Path.GetDirectoryName(client)!,"chdbfl.exe");

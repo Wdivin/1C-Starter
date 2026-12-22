@@ -77,6 +77,7 @@ sealed class ConfigCache
     }
     public void SetAuto(Base b,bool enabled,ToolApproval? approved=null)
     {
+        if(enabled)b.RequireDirect();
         var current=Get(b)??new(Identity(b));
         string? binding=enabled?ClientIdentity(b):null;
         Permit(b.Id,enabled?new Approval(binding!,approved??ToolApproval.Capture(b)):null);
@@ -108,6 +109,7 @@ public partial class Main
 
     async Task CheckConfiguration(Base b,bool manual,CancellationToken cancel)
     {
+        if(b.IsWeb)return;
         if(scheduledKey!=null && b.Key.Equals(scheduledKey,StringComparison.OrdinalIgnoreCase))
         {
             if(manual)Tell("Дождитесь завершения резервного копирования.");

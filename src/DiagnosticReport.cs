@@ -11,7 +11,7 @@ static class DiagnosticReport
         text.AppendLine($"Windows {Environment.OSVersion.Version} · {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture} · .NET {Environment.Version}");
         text.AppendLine();
         int remote=data.Bases.Count(b=>b.Remote);
-        text.AppendLine($"Файловых баз: {data.Bases.Count-remote} · Серверных: {remote}");
+        text.AppendLine($"Файловых баз: {data.Bases.Count(b=>b.IsFile)} · Серверных: {remote} · Веб: {data.Bases.Count(b=>b.IsWeb)}");
         text.AppendLine($"Групп: {data.Groups.Count} · Избранных: {data.Bases.Count(b=>b.Favorite)}");
         text.AppendLine($"Клиент задан вручную: {data.Bases.Count(b=>b.Platform.Length!=0)}");
         text.AppendLine();

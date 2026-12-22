@@ -19,6 +19,7 @@ static partial class Backup
     }
     public static async Task Run(Base b, Accounts accounts, string path, bool restore, IProgress<BackupStep>? progress=null,string? archiveExe=null)
     {
+        b.RequireDirect();
         string format = Path.GetExtension(path).ToLowerInvariant();
         if(restore)CheckInputName(path);
         if (restore && !File.Exists(path)) throw new FileNotFoundException(path);

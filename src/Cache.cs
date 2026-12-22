@@ -140,6 +140,7 @@ public partial class Main
         var total=Header("");
         var panel=Stack();
         var notice=Label("");
+        if(selected?.IsWeb==true)scope.ToolTip="Только кеш клиента 1С. Данные браузера не затрагиваются.";
         var boxes=new Dictionary<CacheRow,CheckBox>();
         var marks=new Dictionary<CacheRow,bool>();
         CacheRow[] Marked()=>boxes.Where(x=>x.Value.IsChecked==true).Select(x=>x.Key).ToArray();
@@ -156,7 +157,8 @@ public partial class Main
             var value=scope.SelectedItem as string;
             notice.Text=value==other?"Эти ID могут принадлежать другим базам. Отметьте нужные каталоги вручную.":
                 selectionCount!=null?$"Выбрано баз: {selectionCount}. С кешем: {rows.Select(x=>x.Target.Id).Distinct().Count()}.":
-                value==known?"Текущий пользователь Windows — "+Environment.UserName:"";
+                value==known?"Текущий пользователь Windows — "+Environment.UserName:
+                selected?.IsWeb==true?"Только кеш клиента 1С. Данные браузера не затрагиваются.":"";
             notice.Visibility=notice.Text==""?Visibility.Collapsed:Visibility.Visible;
             var visible=rows.Where(row=>(row.Target.Local?program:user).IsChecked==true &&
                 (value==current?row.Target.Id==selected?.Id:value==other?row.Item==null:row.Item!=null));
@@ -167,7 +169,7 @@ public partial class Main
                 heading.FontSize=14;
                 heading.Margin=new Thickness(6,0,0,0);
                 var head=new DockPanel();
-                if(item!=null)head.Children.Add(MenuArt.Icon(item.Remote?"Серверная база":"Файловая база")!);
+                if(item!=null)head.Children.Add(MenuArt.Icon(item.IconTitle)!);
                 head.Children.Add(heading);
                 var caption=Stack(head);
                 if(item!=null)

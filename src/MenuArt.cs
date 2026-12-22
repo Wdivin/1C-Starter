@@ -161,6 +161,12 @@ static class MenuArt
                 Stroke(slate,"M1.5,10 V13.5 H14.5 V10",1.6);
                 Stroke(blue,"M8,1.5 V10 M4.5,6.5 L8,10 11.5,6.5",1.8);
                 break;
+            case "Веб-публикация" or WebPublication.Browser:
+                Dot(ice,8,8,7);
+                dc.DrawEllipse(null,new Pen(ColorOf(blue),1.35),new Point(8,8),6.8,6.8);
+                dc.DrawEllipse(null,new Pen(ColorOf(teal),1.15),new Point(8,8),3.05,6.7);
+                Stroke(blue,"M1.9,5.5 H14.1 M1.9,10.5 H14.1",1.1);
+                break;
             case "Файловая база":
                 Fill("#306DAB","M1,2 H6 L8,4 H14 Q15,4 15,5 V13 H1 Z");
                 Fill("#E4F2FD","M2,5 H14 V11 H2 Z");
@@ -198,7 +204,7 @@ static class MenuArt
                 Stroke(slate,"M2,3.5 H14 M2,8 H14 M2,12.5 H14");
                 Dot(blue,5,3.5,2);Dot(blue,11,8,2);Dot(blue,7,12.5,2);
                 break;
-            case "1С:Предприятие":
+            case "1С:Предприятие" or WebPublication.Thin:
                 Fill(green,"M3.5,1.5 L14,8 3.5,14.5 Z");
                 break;
             case "Конфигуратор":

@@ -39,8 +39,8 @@ sealed class ImportReview
             Change("Версия",old?.Version,next.Version);
             Change("Разрядность",old?.Bits,next.Bits);
             Change("Клиент",old?.Client,next.Client);
-            Change("Двойной щелчок",old?.OpenDesigner==true?"Конфигуратор":"Предприятие",
-                next.OpenDesigner?"Конфигуратор":"Предприятие");
+            Change("Двойной щелчок",old?.IsWeb==true?old.ActionTitle(false):old?.OpenDesigner==true?"Конфигуратор":"Предприятие",
+                next.IsWeb?next.ActionTitle(false):next.OpenDesigner?"Конфигуратор":"Предприятие");
             Change("Конфигурация",old?.Config,next.Config);
             Change("Релиз",old?.Release,next.Release);
             Change("Комментарий",old?.Description,next.Description);

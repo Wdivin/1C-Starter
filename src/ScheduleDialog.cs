@@ -88,7 +88,7 @@ public partial class Main
             }
             var r=RowNow();
             remove.IsEnabled=r!=null;
-            edit.IsEnabled=r is {Item:not null,Plan:not null};
+            edit.IsEnabled=r is {Item:{IsWeb:false},Plan:not null};
             grant.Visibility=r?.Valid==true && !BackupPlan.IsArchive(r.Plan!.Format) && r.Item!.Cipher!=null && !r.Item.WindowsAuth?
                 Visibility.Visible:Visibility.Collapsed;
             grant.Content=r?.Job.Grant==null?"Разрешить вход…":"Отозвать вход";
