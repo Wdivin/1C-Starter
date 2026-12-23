@@ -13,6 +13,7 @@ public partial class Main
     bool minimizeToTray=!File.Exists(TraySetting) || File.ReadAllText(TraySetting).Trim()!="off";
     bool minimizeAfterLaunch=File.Exists(MinimizeAfterLaunchSetting) && File.ReadAllText(MinimizeAfterLaunchSetting).Trim()=="on";
     bool exitRequested;
+    internal bool Exiting=>exitRequested;
     bool restoring;
     Forms.NotifyIcon? tray;
     Forms.ContextMenuStrip? trayMenu;

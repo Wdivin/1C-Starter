@@ -51,7 +51,8 @@ static class DiagnosticChecks
         string Hash(string path)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
         var original=Hash(installed);
         var version=Version.Parse(FileVersionInfo.GetVersionInfo(installed).FileVersion!);
-        Updates.Source=Path.GetFullPath(@"..\..\..\..\Releases",AppContext.BaseDirectory);
+        var source=Path.GetFullPath(@"..\..\..\..\Releases",AppContext.BaseDirectory);
+        Updates.Source=source;
         Check(Updates.Check(version),"stage signed fixture");
         var staged=Updates.Pending!;
         var expected=Hash(staged);
@@ -64,7 +65,13 @@ static class DiagnosticChecks
         CloseFixture(child);
         Check(Hash(installed)==expected && Hash(installed+".previous")==original &&
             Hash(Store.FileName)==profile,"restart keeps profile and previous executable");
-        Check(Updates.Apply(staged,true)==null,"same version does not restart twice");
+        // Successful starts from 0.9.5 remove the staging directory. Stage a second
+        // verified copy before testing the installer's same-version guard.
+        Updates.Source=source;
+        Check(Updates.Check(version),"stage duplicate signed fixture");
+        Updates.Source="";
+        Check(Updates.Apply(staged,true)==null && Hash(installed+".previous")==original,
+            "same version does not restart twice or replace the backup");
     }
 
     internal static void CloseFixture(Process child)

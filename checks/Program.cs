@@ -52,6 +52,7 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--installer",var olderExe,var package]){InstallerChecks.Run(olderExe,package);return;}
         if(args is ["--about"]){AboutChecks.Run();return;}
         if(args is ["--slow-download"]){DownloadChecks.Slow().GetAwaiter().GetResult();return;}
         if(args is ["--downloads",var folder]){DownloadChecks.Run(folder);return;}

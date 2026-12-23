@@ -18,6 +18,10 @@ static class WindowsSchedule
         }
     }
     internal static bool Enabled=>File.Exists(Schedules.EnabledFile);
+    // Test runs point Root at a separate copy. In the app keep the real EXE name.
+    static string Executable=>Environment.ProcessPath is {} path &&
+        string.Equals(Path.GetDirectoryName(path),Path.TrimEndingDirectorySeparator(Root),StringComparison.OrdinalIgnoreCase) &&
+        Updates.IsStarter(path)?path:Full("Starter.exe");
     static dynamic RootFolder()
     {
         dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)!;
@@ -30,7 +34,7 @@ static class WindowsSchedule
         {
             dynamic folder=RootFolder().GetFolder("\\");
             dynamic task=folder.GetTask(Name);
-            return task.Enabled && string.Equals((string)task.Definition.Actions[1].Path,Full("Starter.exe"),
+            return task.Enabled && string.Equals((string)task.Definition.Actions[1].Path,Executable,
                 StringComparison.OrdinalIgnoreCase);
         }
         catch(COMException){return false;}
@@ -49,7 +53,7 @@ static class WindowsSchedule
             return;
         }
         if(jobs.Count==0)throw new InvalidOperationException("Сначала задайте расписание хотя бы одному сценарию.");
-        string exe=Full("Starter.exe");
+        string exe=Executable;
         if(!File.Exists(exe))
             throw new InvalidOperationException("Планировщик подключается из Starter.exe.");
         using var identity=WindowsIdentity.GetCurrent();

@@ -86,7 +86,8 @@ static class Schedules
         using var identity=WindowsIdentity.GetCurrent();
         return identity.User!.Value;
     }
-    internal static string Instance=>Hash(Environment.MachineName+"|"+User+"|"+Path.TrimEndingDirectorySeparator(Root).ToUpperInvariant())[..24];
+    internal static string Instance=>InstanceFor(Root);
+    internal static string InstanceFor(string folder)=>Hash(Environment.MachineName+"|"+User+"|"+Path.TrimEndingDirectorySeparator(folder).ToUpperInvariant())[..24];
     internal static string? TestDirectory;
     internal static string DirectoryName=>TestDirectory??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "1C-Starter","Schedules",Instance);

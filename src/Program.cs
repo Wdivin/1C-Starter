@@ -17,10 +17,30 @@ internal static class Program
         }
         try
         {
-            if(args is ["--install", var pid, ..]) { Updates.Install(int.Parse(pid),args is [_,_,"--restart"]);return; }
+            if(args is ["--install",var pid,..var rest])
+            {
+                _=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown,
+                    Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
+                var restart=rest is ["--restart",..];
+                if(restart)rest=rest[1..];
+                if(rest.Length!=0 && rest is not ["--target",_,_])
+                    throw new InvalidDataException("Неверные параметры установки.");
+                Updates.Install(Environment.ProcessPath!,int.Parse(pid),restart,rest.ElementAtOrDefault(1),
+                    rest.ElementAtOrDefault(2),message=>Tell(message,true));
+                return;
+            }
+            if(args is ["--cleanup-update",var installer])
+            {
+                Updates.WaitForInstaller(int.Parse(installer));
+                using var lease=File.Open(Path.Combine(Data,"session.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.None);
+                Updates.CleanStage(Root,Updates.Current);
+                return;
+            }
+            if(args is ["--updated",var updater])Updates.WaitForInstaller(int.Parse(updater));
             Directory.CreateDirectory(Data);
             using var single=OpenLock(args is ["--autostart"]);
             if(single==null)return;
+            Updates.CleanStage(Root,Updates.Current);
             // Recovery dialogs may be the only open windows before Main exists.
             var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown,
                 Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
@@ -53,8 +73,17 @@ internal static class Program
                 }
                 Store.Save(list);
             }
-            var main=new Main(list);
+            var main=new Main(list){SkipInitialUpdate=args is ["--update-recovery"]};
             AboutWindow.RegisterFirstOpen(main);
+            main.Closing+=(_,e)=>{
+                if(e.Cancel || !main.Exiting)return;
+                try { Updates.OnExit(main.RestartAfterUpdate); }
+                catch(Exception ex)
+                {
+                    e.Cancel=main.RestartAfterUpdate;
+                    Tell("Не удалось запустить установку обновления.\n"+ex.Message,true);
+                }
+            };
             app.MainWindow=main;
             app.ShutdownMode=ShutdownMode.OnMainWindowClose;
             app.Startup+=(_,_)=>{
@@ -64,9 +93,13 @@ internal static class Program
             };
             app.Run();
             main.FinishDownload();
-            Updates.OnExit(main.RestartAfterUpdate);
         }
-        catch(Exception ex){Tell(ex.Message,true);}
+        catch(OperationCanceledException) when(args is ["--install",..]){Environment.ExitCode=2;}
+        catch(Exception ex)
+        {
+            Environment.ExitCode=1;
+            if(args is not ["--cleanup-update",..])Tell(ex.Message,true);
+        }
     }
     internal static FileStream? OpenLock(bool atLogon)
     {

@@ -137,7 +137,7 @@ static class ChannelChecks
         main.UpdateReady.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(main.RestartAfterUpdate && !main.IsVisible,"confirmed restart closed application");
         app.Shutdown();
-        Updates.OnExit(main.RestartAfterUpdate);
+        Updates.OnExit(main.RestartAfterUpdate,Full("Starter.exe"));
     }
 
     public static void Trial(string oldExe,string newExe,string manifest)

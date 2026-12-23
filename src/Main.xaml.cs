@@ -68,6 +68,7 @@ public partial class Main : Window
         InitSchedules();
     }
     bool sessionRunning;
+    internal bool SkipInitialUpdate { get; init; }
     event Action? SessionStarted;
 
     internal void OpenAtStartup(StartMode mode)
@@ -88,7 +89,7 @@ public partial class Main : Window
         sessionRunning=true;
         Refresh();
         _=PlatformCatalog.LoadAsync();
-        Guard(()=>Update(false));
+        if(!SkipInitialUpdate)Guard(()=>Update(false));
         SessionStarted?.Invoke();
     }
     ListViewItem? AtRow(MouseButtonEventArgs e) => ItemsControl.ContainerFromElement(Bases,(DependencyObject)e.OriginalSource) as ListViewItem;

@@ -1,6 +1,6 @@
 namespace Starter;
 
-static class Updates
+static partial class Updates
 {
     public static Version Current => typeof(Updates).Assembly.GetName().Version!;
     static string Config => Path.Combine(Data,"updates.txt");
@@ -120,6 +120,8 @@ static class Updates
             pending=null;
             string stage=Full(".update");
             Directory.CreateDirectory(stage);
+            if(File.GetAttributes(stage).HasFlag(FileAttributes.ReparsePoint))
+                throw new IOException("Папка .update не должна быть ссылкой.");
             string exe=Path.Combine(stage,"Starter.exe");
             string temp=Path.Combine(stage,Guid.NewGuid()+".tmp");
             try
@@ -151,7 +153,7 @@ static class Updates
             return true;
         }
     }
-    public static void OnExit(bool restart=false)
+    public static void OnExit(bool restart=false,string? runningFile=null)
     {
         if(Ready is not {} ready || ready.Source!=Source)return;
         string exe=ready.Exe;
@@ -161,35 +163,14 @@ static class Updates
         Validate(exe,manifest);
         var start=new ProcessStartInfo(exe){UseShellExecute=false,ArgumentList={"--install",Environment.ProcessId.ToString()}};
         if(restart)start.ArgumentList.Add("--restart");
-        Process.Start(start)?.Dispose();
-    }
-    public static void Install(int pid,bool restart=false)
-    {
-        if(new DirectoryInfo(Root).Name!=".update")throw new InvalidOperationException("Неверная папка обновления.");
-        try { using var parent=Process.GetProcessById(pid); if(!parent.WaitForExit(30000))return; }
-        catch(ArgumentException){}
-        using var started=Apply(Environment.ProcessPath!,restart);
-    }
-    internal static Process? Apply(string staged,bool restart)
-    {
-        var directory=new DirectoryInfo(Path.GetDirectoryName(staged)!);
-        if(directory.Name!=".update" || directory.Parent==null)throw new InvalidOperationException("Неверная папка обновления.");
-        var target=Path.Combine(directory.Parent.FullName,"Starter.exe");
-        var r=Verify(File.ReadAllText(Path.Combine(directory.FullName,"release.json")));
-        using var file=File.OpenRead(staged);
-        Validate(staged,r);
-        if(!File.Exists(target)||!Newer(Version.Parse(r.Version),Version.Parse(FileVersionInfo.GetVersionInfo(target).FileVersion!)))return null;
-        var replacement=target+"."+Guid.NewGuid().ToString("N")+".new";
-        try
+        var target=runningFile??Environment.ProcessPath??throw new IOException("Не удалось определить путь к стартеру.");
+        if(!InFolder(target,Root) || !IsStarter(target))throw new IOException("Не удалось определить обновляемую копию стартера.");
+        if(ready.Version>=new Version(0,9,5,0))
         {
-            File.Copy(staged,replacement);
-            Validate(replacement,r);
-            File.Replace(replacement,target,target+".previous");
+            start.ArgumentList.Add("--target");
+            start.ArgumentList.Add(Path.GetFileName(target));
+            start.ArgumentList.Add(FileHash(target));
         }
-        finally {File.Delete(replacement);}
-        if(!restart)return null;
-        using var installed=File.OpenRead(target);
-        Validate(target,r);
-        return Process.Start(new ProcessStartInfo(target){UseShellExecute=false,WorkingDirectory=directory.Parent.FullName});
+        using var installer=Process.Start(start)??throw new IOException("Не удалось запустить установщик.");
     }
 }

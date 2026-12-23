@@ -23,16 +23,16 @@ static class Startup
         set=>Atomic(FileName,value.ToString());
     }
 
-    static string SignalName=>@"Local\1C-Starter-Open-"+Schedules.Instance;
-    public static bool ActivateRunning()
+    static string SignalName(string folder)=>@"Local\1C-Starter-Open-"+Schedules.InstanceFor(folder);
+    public static bool ActivateRunning(string? folder=null)
     {
-        if(!EventWaitHandle.TryOpenExisting(SignalName,out var signal))return false;
+        if(!EventWaitHandle.TryOpenExisting(SignalName(folder??Root),out var signal))return false;
         using(signal)return signal.Set();
     }
 
     public static void Listen(Main main)
     {
-        var signal=new EventWaitHandle(false,EventResetMode.AutoReset,SignalName);
+        var signal=new EventWaitHandle(false,EventResetMode.AutoReset,SignalName(Root));
         var handler=ThreadPool.RegisterWaitForSingleObject(signal,(_,_)=>main.Dispatcher.InvokeAsync(()=>{
             if(main.TrayVisible)Run(main.ShowFromTray);
         }),null,Timeout.Infinite,false);

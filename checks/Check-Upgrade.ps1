@@ -42,6 +42,7 @@ if ($Columns) { Copy-Item -LiteralPath $Columns -Destination (Join-Path $data.Fu
 $before = Get-ChildItem -LiteralPath $data.FullName -Recurse -File | Get-FileHash
 $previous = (Get-FileHash -LiteralPath $exe).Hash
 function Test-StarterWindow {
+    param([switch]$WaitForDownload)
     $fileVersion=[version](Get-Item -LiteralPath $exe).VersionInfo.FileVersion
     $version=$fileVersion.ToString(3)
     if ($fileVersion.Revision -gt 0) { $version += "-rc.$($fileVersion.Revision)" }
@@ -51,7 +52,7 @@ function Test-StarterWindow {
     for ($i=0; $i -lt $limit; $i++) {
         $proc.Refresh()
         if ($proc.HasExited) {throw 'Unexpected exit.'}
-        if ($proc.MainWindowHandle -ne 0 -and (Test-Path (Join-Path $trial '.update\release.json'))) {
+        if ($proc.MainWindowHandle -ne 0 -and (!$WaitForDownload -or (Test-Path (Join-Path $trial '.update\release.json')))) {
             Start-Sleep -Milliseconds 500
             break
         }
@@ -69,13 +70,18 @@ function Test-StarterWindow {
     $exitButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     if (-not $proc.WaitForExit(10000)) {throw 'Exit timed out.'}
 }
-Test-StarterWindow
+Test-StarterWindow -WaitForDownload
 for ($i=0; $i -lt 30; $i++) {
     if (Test-Path -LiteralPath ($exe+'.previous')) {break}
     Start-Sleep -Milliseconds 300
 }
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) {throw 'Upgrade failed.'}
 if ((Get-FileHash -LiteralPath ($exe+'.previous')).Hash -ne $previous) {throw 'Wrong rollback executable.'}
+if ([version](Get-Item $exe).VersionInfo.FileVersion -ge [version]'0.9.5.0') {
+    for ($i=0; $i -lt 50 -and (Test-Path (Join-Path $trial '.update')); $i++) {Start-Sleep -Milliseconds 200}
+    if(Test-Path (Join-Path $trial '.update')){throw 'Staged files remain after exit.'}
+    Write-Output 'PASS: stage cleaned before next launch.'
+}
 Test-StarterWindow
 foreach ($item in $before) {
     if ((Get-FileHash -LiteralPath $item.Path).Hash -ne $item.Hash) {throw "Test profile changed: $($item.Path)"}
