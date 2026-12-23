@@ -211,7 +211,7 @@ static class Tests
             "offline guide covers web import, launch and HTTP status");
         Assert(GuideWindow.Topics.Any(t=>t.Title=="Архиваторы" && t.Text.Contains("15 минут")) &&
             GuideWindow.Topics.Any(t=>t.Title=="Диагностический отчёт" && t.Text.Contains("7 дней")) &&
-            GuideWindow.Topics.Any(t=>t.Title=="Перенос и обновление" && t.Text.Contains("перезапуск") && t.Matches("RC стабильные версии")),
+            GuideWindow.Topics.Any(t=>t.Title=="Перенос и обновление" && t.Text.Contains("перезапуск") && t.Matches("0.9.5 1.0.0-rc.1 стабильные версии")),
             "guide includes archive timeout, diagnostics and restart instructions");
         Assert(GuideWindow.Topics.Length>=15 && GuideWindow.Topics.Any(t=>t.Matches("Ctrl+Shift+F7")) &&
             GuideWindow.Topics.Any(t=>t.Matches("архиватор RAR")),"offline guide and search index");
