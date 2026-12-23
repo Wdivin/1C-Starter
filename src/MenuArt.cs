@@ -269,7 +269,7 @@ static class MenuArt
                 Stroke(slate,"M5,4 H8 M5,6 H11",1);
                 Stroke(teal,"M5,12 V10 M8,12 V8 M11,12 V9",1.7);
                 break;
-            case "Карточка базы…":
+            case "Карточка базы…" or "О программе":
                 Dot(blue,8,8,7);
                 Dot(white,8,4.6,1.1);Stroke(white,"M8,7.5 V11.5",1.8);
                 break;

@@ -68,7 +68,7 @@ public partial class Main
         trayMenu=new Forms.ContextMenuStrip{ShowItemToolTips=true};
         trayHeading=new System.Drawing.Font(trayMenu.Font,System.Drawing.FontStyle.Bold);
         trayMenu.Opening+=(_,e)=>{
-            if(busy || OwnedWindows.OfType<Window>().Any(w=>w.IsVisible && w is not GuideWindow))
+            if(busy || BlockingDialog!=null)
             {e.Cancel=true;return;}
             RebuildTray();
         };
@@ -83,6 +83,7 @@ public partial class Main
         if(busy || !IsVisible)return;
         EnsureTray();
         var restore=WindowState==WindowState.Minimized?previousState:WindowState;
+        OwnedWindows.OfType<AboutWindow>().FirstOrDefault()?.Close();
         Hide();
         previousState=restore;
     }
@@ -193,7 +194,7 @@ public partial class Main
 
     internal void ShowFromTray()
     {
-        if(OwnedWindows.OfType<Window>().LastOrDefault(w=>w.IsVisible && w is not GuideWindow) is {} dialog)
+        if(BlockingDialog is {} dialog)
         {
             BringForward(dialog);
             return;

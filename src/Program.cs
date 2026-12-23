@@ -54,6 +54,7 @@ internal static class Program
                 Store.Save(list);
             }
             var main=new Main(list);
+            AboutWindow.RegisterFirstOpen(main);
             app.MainWindow=main;
             app.ShutdownMode=ShutdownMode.OnMainWindowClose;
             app.Startup+=(_,_)=>{

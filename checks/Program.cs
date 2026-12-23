@@ -52,6 +52,7 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--about"]){AboutChecks.Run();return;}
         if(args is ["--slow-download"]){DownloadChecks.Slow().GetAwaiter().GetResult();return;}
         if(args is ["--downloads",var folder]){DownloadChecks.Run(folder);return;}
         if(args is ["--web"]){WebChecks.Run();return;}
@@ -198,6 +199,9 @@ static class Tests
         var app=new Application{Resources=new ResourceDictionary{Source=new Uri("/Starter;component/Style.xaml",UriKind.Relative)}};
         GuideWindow.Register();
         ChannelChecks.Rules();
+        AboutChecks.Resources();
+        Assert(GuideWindow.Topics.Any(t=>t.Title=="Автор и лицензия" && t.Matches("MIT Wdivin риск")),
+            "license and author in offline guide");
         Assert(GuideWindow.Topics.Any(t=>t.Title=="Веб-публикации" && t.Matches("Connect=ws Ctrl+Enter 401 403 404")),
             "offline guide covers web import, launch and HTTP status");
         Assert(GuideWindow.Topics.Any(t=>t.Title=="Архиваторы" && t.Text.Contains("15 минут")) &&

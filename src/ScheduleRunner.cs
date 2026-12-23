@@ -83,7 +83,7 @@ public partial class Main
         {
             foreach(var job in Schedules.Jobs())
             {
-                if(!sessionRunning || busy || !IsEnabled || OwnedWindows.Cast<Window>().Any(w=>w is not GuideWindow))break;
+                if(!sessionRunning || busy || !IsEnabled || BlockingDialog!=null)break;
                 var b=list.Bases.Find(x=>x.Id==job.BaseId);
                 var plan=b?.BackupPlans.Find(x=>x.Id==job.PlanId);
                 if(b==null || plan==null || !job.Matches(b,plan) ||

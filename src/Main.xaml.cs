@@ -35,6 +35,8 @@ public partial class Main : Window
     readonly Vault vault=new();
     int tab;
     bool busy;
+    internal Window? BlockingDialog=>OwnedWindows.OfType<Window>().LastOrDefault(w=>
+        w.IsVisible && w is not (GuideWindow or AboutWindow));
     Base? Selected => Multiple?null:(Bases.SelectedItem as Entry)?.Item;
     string Group => Multiple?"":(Bases.SelectedItem as Entry)?.Group??"";
     Base Current => Selected ?? throw new InvalidOperationException("Выберите информационную базу.");
@@ -293,7 +295,7 @@ public partial class Main : Window
                 return (start,FileVersionInfo.GetVersionInfo(start.FileName).FileVersion);
             },12000);
             if(!sessionRunning)return;
-            if(list!=request || !IsEnabled || OwnedWindows.OfType<DialogWindow>().Any(w=>w is not GuideWindow))
+            if(list!=request || !IsEnabled || BlockingDialog!=null)
                 throw new InvalidOperationException("Запуск отменён. Проверьте настройки базы и повторите попытку.");
             CheckNotScheduled(b);
             before?.Invoke();
@@ -475,6 +477,8 @@ public partial class Main : Window
         Link(help,"Руководство пользователя",()=>GuideWindow.Open(this),"F1");
         Link(help,"Диагностический отчёт…",ShowReport);
         Link(help,"Проверить обновления…",()=>Guard(()=>Update(true)));
+        help.Items.Add(new Separator());
+        Link(help,"О программе",()=>AboutWindow.Open(this));
 
         void Tool(string title,string tip,Action action,bool single=false)
         {

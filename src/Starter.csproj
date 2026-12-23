@@ -8,13 +8,21 @@
     <RootNamespace>Starter</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.9.3</Version>
+    <Version>0.9.4</Version>
+    <Authors>Wdivin</Authors>
+    <Company>Wdivin</Company>
+    <Product>Стартер 1С</Product>
+    <AssemblyTitle>Стартер 1С</AssemblyTitle>
+    <Copyright>© 2026 Wdivin</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/Wdivin/1C-Starter</RepositoryUrl>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Starter.ico</ApplicationIcon>
     <SatelliteResourceLanguages>ru;en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../GUIDE.md" LogicalName="Starter.Guide" />
+    <EmbeddedResource Include="../LICENSE" LogicalName="Starter.License" />
     <Resource Include="Starter.ico" />
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

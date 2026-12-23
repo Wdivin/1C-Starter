@@ -79,7 +79,7 @@ jobs:
         run: |
           $tag = $env:TAG_NAME
           $zip = "Starter-$($tag.Substring(1))-win-x64.zip"
-          Compress-Archive -LiteralPath 'Releases/Starter.exe','README.md','GUIDE.md','Preview.png','Tray.png' -DestinationPath $zip -CompressionLevel NoCompression
+          Compress-Archive -LiteralPath 'Releases/Starter.exe','README.md','GUIDE.md','LICENSE','Preview.png','Tray.png' -DestinationPath $zip -CompressionLevel NoCompression
           # Keep single flags as arrays so PowerShell splats one argument, not characters.
           [string[]]$flags = if ($env:CHANNEL -eq 'preview') { @('--prerelease','--latest=false') } else { @('--latest') }
           [string[]]$notes = @('--generate-notes')
