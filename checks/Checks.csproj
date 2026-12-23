@@ -8,6 +8,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="RcOrders.bsl" LogicalName="RcOrders" />
     <ProjectReference Include="../src/Starter.csproj"/>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

@@ -6,7 +6,7 @@ using static Starter.Paths;
 
 static class Test85
 {
-    static void Batch(ProcessStartInfo info, string log)
+    internal static void Batch(ProcessStartInfo info, string log)
     {
         info.WindowStyle = ProcessWindowStyle.Hidden;
         foreach (var arg in new[]{"/Out",log,"/DisableStartupMessages","/DisableStartupDialogs"}) info.ArgumentList.Add(arg);
@@ -16,7 +16,7 @@ static class Test85
         if(File.Exists(log))Console.WriteLine(File.ReadAllText(log));
         if(p.ExitCode!=0)throw new IOException($"1C exit {p.ExitCode}: {log}");
     }
-    static string GetConfig(Base item,string dest)
+    internal static string GetConfig(Base item,string dest)
     {
         Directory.CreateDirectory(dest);
         var info=Launch.Build(item,new(),true);

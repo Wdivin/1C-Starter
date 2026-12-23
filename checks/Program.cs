@@ -52,6 +52,10 @@ static class Tests
         Root=Path.Combine(AppContext.BaseDirectory,"test-"+Guid.NewGuid());
         Directory.CreateDirectory(Root);
         Schedules.TestDirectory=Full("schedule");
+        if(args is ["--local-rc",var branch]){LocalRc.Run(branch);return;}
+        if(args is ["--rc-smoke",var standFolder]){LocalRc.Smoke(standFolder);return;}
+        if(args is ["--assemble-rc",var source83,var source85,var targetDir])
+        {LocalRc.Assemble(source83,source85,targetDir);return;}
         if(args is ["--installer",var olderExe,var package]){InstallerChecks.Run(olderExe,package);return;}
         if(args is ["--about"]){AboutChecks.Run();return;}
         if(args is ["--slow-download"]){DownloadChecks.Slow().GetAwaiter().GetResult();return;}
